@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenGoRDAP</title>
+    <link rel="icon" type="image/png" href="/static/img/favicon-96x96.png" sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg" />
+    <link rel="shortcut icon" href="/static/img/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="OpenGoRDAP" />
+    <link rel="manifest" href="/static/img/site.webmanifest" />
+    <link rel="stylesheet" href="/static/css/main.css">
+</head>
+
+<body class="page-index">
+<div class="grid"></div>
+<div class="wrap">
+    <div class="logo">
+        <div class="logo-tag">// Network Intelligence</div>
+        <h1>OpenGoRDAP</h1>
+        <p>{{T "index.subtitle"}}</p>
+        <div class="protos">
+            <span class="proto p-rdap">RDAP &middot; RFC 7483</span>
+            <span class="proto p-whois">WHOIS &middot; RFC 3912</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <form action="/lookup" method="GET">
+            <div class="inp-wrap">
+                <label class="lbl" for="query">{{T "index.label"}}</label>
+                <span class="ico">&#9135;</span>
+                <input class="inp" type="text" id="query" name="query" placeholder="{{T "index.placeholder"}}" autocomplete="off" spellcheck="false" autofocus />
+            </div>
+            <button class="btn" type="submit">{{T "index.submit"}} &#8594;</button>
+            <div class="exs">
+                <span class="exs-lbl">{{T "index.examples"}}</span>
+                <span class="chip" onclick="q('google.com')">google.com</span>
+                <span class="chip" onclick="q('8.8.8.8')">8.8.8.8</span>
+                <span class="chip" onclick="q('AS15169')">AS15169</span>
+                <span class="chip" onclick="q('2001:4860:4860::8888')">2001:4860:…</span>
+                <span class="chip" onclick="q('lemonde.fr')">lemonde.fr</span>
+            </div>
+        </form>
+    </div>
+
+    <div class="how">
+        <div class="how-ttl">{{T "index.resolution"}}</div>
+        <div class="steps">
+            <div class="step"><span class="sn sn-r">1</span><span>{{T "index.step1"}}</span></div>
+            <div class="step"><span class="sn sn-r">2</span><span>{{rawHTML (T "index.step2")}}</span></div>
+            <div class="step"><span class="sn sn-r">3</span><span>{{T "index.step3"}}</span></div>
+            <div class="step"><span class="sn sn-w">4</span><span>{{T "index.step4"}}</span></div>
+        </div>
+        {{$cnt := bootstrapCount}}
+        {{if gt $cnt 0}}
+        <div class="bs-status">Bootstrap IANA : <span class="bs-ok">&#10003; {{$cnt}} {{T "index.bs_loaded"}}</span> &mdash; {{T "index.bs_published"}} {{bootstrapDate}} &mdash; {{T "index.bs_updated"}} {{bootstrapAge}}</div>
+        {{else}}
+        <div class="bs-status">Bootstrap IANA : <span class="bs-na">{{T "index.bs_loading"}}</span> &mdash; {{T "index.bs_fallback"}}</div>
+        {{end}}
+    </div>
+
+    <div class="feats">
+        <div class="feat">
+            <div class="feat-ico">&#128209;</div>
+            <div class="feat-txt">{{T "index.feat_bootstrap"}}</div>
+        </div>
+        <div class="feat">
+            <div class="feat-ico">&#127760;</div>
+            <div class="feat-txt">{{rawHTML (T "index.feat_types")}}</div>
+        </div>
+        <div class="feat">
+            <div class="feat-ico">&#128274;</div>
+            <div class="feat-txt">{{rawHTML (T "index.feat_dnssec")}}</div>
+        </div>
+    </div>
+    <div class="powered">RFC 7484 &middot; RFC 7483 &middot; RFC 3912 &middot; <a href="/api/status" style="color:inherit">API status</a> &middot; <a href="/about" style="color:inherit">{{T "about.link"}}</a></div>
+</div>
+<script src="/static/js/index.js"></script>
+</body>
+
+</html>

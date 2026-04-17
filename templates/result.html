@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenGoRdap — {{.Domain}}</title>
+    <link rel="icon" type="image/png" href="/static/img/favicon-96x96.png" sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg" />
+    <link rel="shortcut icon" href="/static/img/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="OpenGoRdap" />
+    <link rel="manifest" href="/static/img/site.webmanifest" />
+    <link rel="stylesheet" href="/static/css/main.css">
+</head>
+
+<body class="page-result">
+<div class="grid"></div>
+<header class="hdr">
+    <a class="back" href="/">&#8592; {{T "result.back"}}</a>
+    <div class="hdr-dom">
+        {{if isRDAP .Source}}<span class="rc">RDAP</span>{{else if isWhois .Source}}<span class="wc">WHOIS</span>{{else}}<span>Lookup</span>{{end}}
+        &nbsp;<span>{{.Domain}}</span>
+    </div>
+    <form class="hs" action="/lookup" method="GET">
+        <input class="mi" type="text" name="query" placeholder="{{T "result.search_placeholder"}}" autocomplete="off" spellcheck="false" />
+        <button class="mb" type="submit">&#8594;</button>
+    </form>
+</header>
+
+<main class="main">
+    {{if .Error}}
+    <div class="err">
+        <div class="ei">&#9888;</div>
+        <div class="em">{{T "result.error_title"}}</div>
+        <div class="ed">{{.Error}}</div>
+    </div>
+    {{else}}
+
+    <!-- ═══════════ IP Result ═══════════ -->
+    {{if isIP .QueryType}}
+    <div class="hero rh">
+        <div class="hero-l">
+            <div class="src src-r">&#10003; RDAP &middot; IP Network</div>
+            <div class="hn">{{.Domain}}</div>
+            <div class="srv">{{T "result.rdap_server"}}&nbsp;: <a href="{{.RDAPServer}}" target="_blank">{{.RDAPServer}}</a></div>
+            {{if .Status}}
+            <div class="badges">
+                {{range .Status}}<span class="badge {{statusClass .}}" title="{{statusTitle .}}">{{.}}</span>{{end}}
+            </div>
+            {{end}}
+        </div>
+    </div>
+
+    <div class="igrid">
+        <!-- Network -->
+        <div class="card">
+            <div class="ch"><span>&#127760;</span><span class="ct">{{T "result.ip_network"}}</span></div>
+            <div class="cb">
+                {{if .Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Name}}</span></div>{{end}}
+                {{if .Handle}}<div class="dr"><span class="dk">{{T "result.handle"}}</span><span class="dv">{{.Handle}}</span></div>{{end}}
+                {{if .Type}}<div class="dr"><span class="dk">{{T "result.type"}}</span><span class="dv">{{.Type}}</span></div>{{end}}
+                {{if .IPVersion}}<div class="dr"><span class="dk">{{T "result.ip_version"}}</span><span class="dv">{{.IPVersion}}</span></div>{{end}}
+                {{if .StartAddr}}<div class="dr"><span class="dk">{{T "result.start"}}</span><span class="dv">{{.StartAddr}}</span></div>{{end}}
+                {{if .EndAddr}}<div class="dr"><span class="dk">{{T "result.end"}}</span><span class="dv">{{.EndAddr}}</span></div>{{end}}
+                {{if .Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Country}}</span></div>{{end}}
+                {{if .ParentHandle}}<div class="dr"><span class="dk">{{T "result.parent_handle"}}</span><span class="dv">{{.ParentHandle}}</span></div>{{end}}
+                {{range .CIDRs}}
+                <div class="dr"><span class="dk">CIDR</span><span class="dv">{{if .V4Prefix}}{{.V4Prefix}}/{{.Length}}{{else}}{{.V6Prefix}}/{{.Length}}{{end}}</span></div>
+                {{end}}
+            </div>
+        </div>
+
+        <!-- Events -->
+        <div class="card">
+            <div class="ch"><span>&#128197;</span><span class="ct">{{T "result.events"}}</span></div>
+            <div class="cb">
+                {{if .Events}}
+                <div class="tl">
+                    {{range .Events}}
+                    <div class="tli ev-r">
+                        <div class="ta">{{T .Action}}</div>
+                        <div class="td">{{.Date}}</div>
+                    </div>
+                    {{end}}
+                </div>
+                {{else}}<p class="empty">{{T "result.no_events"}}</p>{{end}}
+            </div>
+        </div>
+
+        <!-- Registrant -->
+        {{if .Registrant}}
+        <div class="card">
+            <div class="ch"><span>&#128100;</span><span class="ct">{{T "result.registrant"}}</span></div>
+            <div class="cb">
+                {{if .Registrant.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Registrant.Name}}</span></div>{{end}}
+                {{if .Registrant.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Registrant.Org}}</span></div>{{end}}
+                {{if .Registrant.Handle}}<div class="dr"><span class="dk">{{T "result.handle"}}</span><span class="dv">{{.Registrant.Handle}}</span></div>{{end}}
+                {{if .Registrant.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Registrant.Email}}">{{.Registrant.Email}}</a></span></div>{{end}}
+                {{if .Registrant.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Registrant.Phone}}</span></div>{{end}}
+                {{if .Registrant.Address}}<div class="dr"><span class="dk">{{T "result.address"}}</span><span class="dv">{{.Registrant.Address}}</span></div>{{end}}
+                {{if .Registrant.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Registrant.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <!-- Abuse -->
+        {{if .Abuse}}
+        <div class="card">
+            <div class="ch"><span>&#9888;&#65039;</span><span class="ct">{{T "result.abuse_contact"}}</span></div>
+            <div class="cb">
+                {{if .Abuse.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Abuse.Name}}</span></div>{{end}}
+                {{if .Abuse.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Abuse.Org}}</span></div>{{end}}
+                {{if .Abuse.Handle}}<div class="dr"><span class="dk">{{T "result.handle"}}</span><span class="dv">{{.Abuse.Handle}}</span></div>{{end}}
+                {{if .Abuse.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Abuse.Email}}">{{.Abuse.Email}}</a></span></div>{{end}}
+                {{if .Abuse.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Abuse.Phone}}</span></div>{{end}}
+                {{if .Abuse.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Abuse.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <!-- Admin -->
+        {{if .Admin}}
+        <div class="card">
+            <div class="ch"><span>&#9881;&#65039;</span><span class="ct">{{T "result.admin_contact"}}</span></div>
+            <div class="cb">
+                {{if .Admin.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Admin.Name}}</span></div>{{end}}
+                {{if .Admin.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Admin.Org}}</span></div>{{end}}
+                {{if .Admin.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Admin.Email}}">{{.Admin.Email}}</a></span></div>{{end}}
+                {{if .Admin.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Admin.Phone}}</span></div>{{end}}
+                {{if .Admin.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Admin.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <!-- Tech -->
+        {{if .Tech}}
+        <div class="card">
+            <div class="ch"><span>&#128295;</span><span class="ct">{{T "result.tech_contact"}}</span></div>
+            <div class="cb">
+                {{if .Tech.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Tech.Name}}</span></div>{{end}}
+                {{if .Tech.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Tech.Org}}</span></div>{{end}}
+                {{if .Tech.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Tech.Email}}">{{.Tech.Email}}</a></span></div>{{end}}
+                {{if .Tech.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Tech.Phone}}</span></div>{{end}}
+                {{if .Tech.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Tech.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+    </div>
+
+    <!-- ═══════════ ASN Result ═══════════ -->
+    {{else if isASN .QueryType}}
+    <div class="hero rh">
+        <div class="hero-l">
+            <div class="src src-r">&#10003; RDAP &middot; Autonomous System</div>
+            <div class="hn">{{.Domain}}</div>
+            <div class="srv">{{T "result.rdap_server"}}&nbsp;: <a href="{{.RDAPServer}}" target="_blank">{{.RDAPServer}}</a></div>
+            {{if .Status}}
+            <div class="badges">
+                {{range .Status}}<span class="badge {{statusClass .}}" title="{{statusTitle .}}">{{.}}</span>{{end}}
+            </div>
+            {{end}}
+        </div>
+    </div>
+
+    <div class="igrid">
+        <!-- ASN info -->
+        <div class="card">
+            <div class="ch"><span>&#128204;</span><span class="ct">Autonomous System</span></div>
+            <div class="cb">
+                {{if .Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Name}}</span></div>{{end}}
+                {{if .Handle}}<div class="dr"><span class="dk">{{T "result.handle"}}</span><span class="dv">{{.Handle}}</span></div>{{end}}
+                {{if .Type}}<div class="dr"><span class="dk">{{T "result.type"}}</span><span class="dv">{{.Type}}</span></div>{{end}}
+                {{if .StartASN}}<div class="dr"><span class="dk">{{T "result.asn_start"}}</span><span class="dv">{{.StartASN}}</span></div>{{end}}
+                {{if .EndASN}}<div class="dr"><span class="dk">{{T "result.asn_end"}}</span><span class="dv">{{.EndASN}}</span></div>{{end}}
+                {{if .Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Country}}</span></div>{{end}}
+            </div>
+        </div>
+
+        <!-- Events -->
+        <div class="card">
+            <div class="ch"><span>&#128197;</span><span class="ct">{{T "result.events"}}</span></div>
+            <div class="cb">
+                {{if .Events}}
+                <div class="tl">
+                    {{range .Events}}
+                    <div class="tli ev-r">
+                        <div class="ta">{{T .Action}}</div>
+                        <div class="td">{{.Date}}</div>
+                    </div>
+                    {{end}}
+                </div>
+                {{else}}<p class="empty">{{T "result.no_events"}}</p>{{end}}
+            </div>
+        </div>
+
+        <!-- Registrant -->
+        {{if .Registrant}}
+        <div class="card">
+            <div class="ch"><span>&#128100;</span><span class="ct">{{T "result.registrant"}}</span></div>
+            <div class="cb">
+                {{if .Registrant.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Registrant.Name}}</span></div>{{end}}
+                {{if .Registrant.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Registrant.Org}}</span></div>{{end}}
+                {{if .Registrant.Handle}}<div class="dr"><span class="dk">{{T "result.handle"}}</span><span class="dv">{{.Registrant.Handle}}</span></div>{{end}}
+                {{if .Registrant.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Registrant.Email}}">{{.Registrant.Email}}</a></span></div>{{end}}
+                {{if .Registrant.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Registrant.Phone}}</span></div>{{end}}
+                {{if .Registrant.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Registrant.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <!-- Abuse -->
+        {{if .Abuse}}
+        <div class="card">
+            <div class="ch"><span>&#9888;&#65039;</span><span class="ct">{{T "result.abuse_contact"}}</span></div>
+            <div class="cb">
+                {{if .Abuse.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Abuse.Name}}</span></div>{{end}}
+                {{if .Abuse.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Abuse.Org}}</span></div>{{end}}
+                {{if .Abuse.Handle}}<div class="dr"><span class="dk">{{T "result.handle"}}</span><span class="dv">{{.Abuse.Handle}}</span></div>{{end}}
+                {{if .Abuse.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Abuse.Email}}">{{.Abuse.Email}}</a></span></div>{{end}}
+                {{if .Abuse.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Abuse.Phone}}</span></div>{{end}}
+                {{if .Abuse.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Abuse.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <!-- Admin -->
+        {{if .Admin}}
+        <div class="card">
+            <div class="ch"><span>&#9881;&#65039;</span><span class="ct">{{T "result.admin_contact"}}</span></div>
+            <div class="cb">
+                {{if .Admin.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Admin.Name}}</span></div>{{end}}
+                {{if .Admin.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Admin.Org}}</span></div>{{end}}
+                {{if .Admin.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Admin.Email}}">{{.Admin.Email}}</a></span></div>{{end}}
+                {{if .Admin.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Admin.Phone}}</span></div>{{end}}
+                {{if .Admin.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Admin.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <!-- Tech -->
+        {{if .Tech}}
+        <div class="card">
+            <div class="ch"><span>&#128295;</span><span class="ct">{{T "result.tech_contact"}}</span></div>
+            <div class="cb">
+                {{if .Tech.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Tech.Name}}</span></div>{{end}}
+                {{if .Tech.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Tech.Org}}</span></div>{{end}}
+                {{if .Tech.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Tech.Email}}">{{.Tech.Email}}</a></span></div>{{end}}
+                {{if .Tech.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Tech.Phone}}</span></div>{{end}}
+                {{if .Tech.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Tech.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+    </div>
+
+    <!-- ═══════════ Domain Result (original) ═══════════ -->
+    {{else}}
+
+    {{$parts := splitDomain .Domain}}
+
+    <!-- Hero -->
+    <div class="hero {{if isRDAP .Source}}rh{{else}}wh{{end}}">
+        <div class="hero-l">
+            {{if isRDAP .Source}}
+            <div class="src src-r">&#10003; RDAP &middot; RFC 7483</div>
+            {{else}}
+            <div class="src src-w">&#10007; {{T "result.rdap_unavailable"}} &mdash; WHOIS &middot; RFC 3912</div>
+            {{end}}
+            <div class="hn">{{index $parts 0}}<span class="{{if isRDAP .Source}}tld-r{{else}}tld-w{{end}}">.{{index $parts 1}}</span></div>
+            {{if isRDAP .Source}}
+            <div class="srv">{{T "result.rdap_server"}}&nbsp;: <a href="{{.RDAPServer}}" target="_blank">{{.RDAPServer}}</a></div>
+            {{else}}
+            <div class="srv">{{T "result.whois_server"}}&nbsp;: {{.WhoisServer}}</div>
+            {{end}}
+            {{if .Status}}
+            <div class="badges">
+                {{range .Status}}<span class="badge {{statusClass .}}" title="{{statusTitle .}}">{{.}}</span>{{end}}
+            </div>
+            {{end}}
+        </div>
+    </div>
+
+    <!-- Non-blocking warnings -->
+    {{range .Warnings}}
+    <div class="notice notice-warn">
+        <div class="ni">&#9888;&#65039;</div>
+        <div class="nt"><strong class="warn">{{T "result.warning"}}</strong> — {{.}}</div>
+    </div>
+    {{end}}
+
+    <!-- WHOIS notice -->
+    {{if isWhois .Source}}
+    <div class="notice notice-w">
+        <div class="ni">&#8505;&#65039;</div>
+        <div class="nt">
+            <strong>{{T "result.whois_notice_title"}}</strong> — TLD <strong>.{{index $parts 1}}</strong>
+            {{T "result.whois_notice_text"}}
+            (<a href="https://data.iana.org/rdap/dns.json" target="_blank">dns.json</a>).
+            {{T "result.whois_notice_info"}}
+        </div>
+    </div>
+    {{end}}
+
+    <!-- Main grid -->
+    <div class="igrid">
+
+        <!-- Events -->
+        <div class="card">
+            <div class="ch"><span>&#128197;</span><span class="ct {{if isWhois .Source}}ct-w{{end}}">{{T "result.events"}}</span></div>
+            <div class="cb">
+                {{if .Events}}
+                <div class="tl">
+                    {{range .Events}}
+                    <div class="tli {{if isRDAP $.Source}}ev-r{{else}}ev-w{{end}}">
+                        <div class="ta">{{T .Action}}</div>
+                        <div class="td">{{.Date}}</div>
+                    </div>
+                    {{end}}
+                </div>
+                {{else}}<p class="empty">{{T "result.no_events"}}</p>{{end}}
+            </div>
+        </div>
+
+        <!-- Registrar -->
+        {{if .Registrar}}
+        <div class="card">
+            <div class="ch"><span>&#127970;</span><span class="ct {{if isWhois .Source}}ct-w{{end}}">{{T "result.registrar"}}</span></div>
+            <div class="cb">
+                {{if .Registrar.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Registrar.Name}}</span></div>{{end}}
+                {{if .Registrar.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Registrar.Org}}</span></div>{{end}}
+                {{if .Registrar.Handle}}<div class="dr"><span class="dk">{{T "result.handle"}}</span><span class="dv">{{.Registrar.Handle}}</span></div>{{end}}
+                {{if .Registrar.IANA}}<div class="dr"><span class="dk">IANA ID</span><span class="dv">{{.Registrar.IANA}}</span></div>{{end}}
+                {{if .Registrar.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Registrar.Email}}">{{.Registrar.Email}}</a></span></div>{{end}}
+                {{if .Registrar.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Registrar.Phone}}</span></div>{{end}}
+                {{if .Registrar.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Registrar.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <!-- Registrant -->
+        {{if .Registrant}}
+        <div class="card">
+            <div class="ch"><span>&#128100;</span><span class="ct {{if isWhois .Source}}ct-w{{end}}">{{T "result.registrant"}}</span></div>
+            <div class="cb">
+                {{if .Registrant.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Registrant.Name}}</span></div>{{end}}
+                {{if .Registrant.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Registrant.Org}}</span></div>{{end}}
+                {{if .Registrant.Handle}}<div class="dr"><span class="dk">{{T "result.handle"}}</span><span class="dv">{{.Registrant.Handle}}</span></div>{{end}}
+                {{if .Registrant.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Registrant.Email}}">{{.Registrant.Email}}</a></span></div>{{end}}
+                {{if .Registrant.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Registrant.Phone}}</span></div>{{end}}
+                {{if .Registrant.Address}}<div class="dr"><span class="dk">{{T "result.address"}}</span><span class="dv">{{.Registrant.Address}}</span></div>{{end}}
+                {{if .Registrant.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Registrant.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <!-- Admin -->
+        {{if .Admin}}
+        <div class="card">
+            <div class="ch"><span>&#9881;&#65039;</span><span class="ct {{if isWhois .Source}}ct-w{{end}}">{{T "result.admin_contact"}}</span></div>
+            <div class="cb">
+                {{if .Admin.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Admin.Name}}</span></div>{{end}}
+                {{if .Admin.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Admin.Org}}</span></div>{{end}}
+                {{if .Admin.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Admin.Email}}">{{.Admin.Email}}</a></span></div>{{end}}
+                {{if .Admin.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Admin.Phone}}</span></div>{{end}}
+                {{if .Admin.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Admin.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <!-- Tech -->
+        {{if .Tech}}
+        <div class="card">
+            <div class="ch"><span>&#128295;</span><span class="ct {{if isWhois .Source}}ct-w{{end}}">{{T "result.tech_contact"}}</span></div>
+            <div class="cb">
+                {{if .Tech.Name}}<div class="dr"><span class="dk">{{T "result.name"}}</span><span class="dv">{{.Tech.Name}}</span></div>{{end}}
+                {{if .Tech.Org}}<div class="dr"><span class="dk">{{T "result.org"}}</span><span class="dv">{{.Tech.Org}}</span></div>{{end}}
+                {{if .Tech.Email}}<div class="dr"><span class="dk">{{T "result.email"}}</span><span class="dv"><a href="mailto:{{.Tech.Email}}">{{.Tech.Email}}</a></span></div>{{end}}
+                {{if .Tech.Phone}}<div class="dr"><span class="dk">{{T "result.phone"}}</span><span class="dv">{{.Tech.Phone}}</span></div>{{end}}
+                {{if .Tech.Country}}<div class="dr"><span class="dk">{{T "result.country"}}</span><span class="dv">{{.Tech.Country}}</span></div>{{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <!-- Nameservers -->
+        <div class="card">
+            <div class="ch"><span>&#127760;</span><span class="ct {{if isWhois .Source}}ct-w{{end}}">{{T "result.nameservers"}}</span></div>
+            <div class="cb">
+                {{if .Nameservers}}
+                <ul class="nsl">
+                    {{range .Nameservers}}
+                    <li class="nsi"><span class="dot {{if isRDAP $.Source}}dot-r{{else}}dot-w{{end}}"></span>{{.}}</li>
+                    {{end}}
+                </ul>
+                {{else}}<p class="empty">{{T "result.no_nameservers"}}</p>{{end}}
+            </div>
+        </div>
+
+        <!-- DNSSEC -->
+        <div class="card">
+            <div class="ch"><span>&#128274;</span><span class="ct {{if isWhois .Source}}ct-w{{end}}">DNSSEC</span></div>
+            <div class="cb">
+                <div class="dr">
+                    <span class="dk">{{T "result.dnssec_status"}}</span>
+                    <span class="dv {{if .DNSSEC}}dns-on{{else}}dns-off{{end}}">
+                                {{if .DNSSEC}}&#10003; {{T "result.dnssec_enabled"}}{{else}}&#10007; {{T "result.dnssec_disabled"}}{{end}}
+                                {{if isWhois .Source}}<span style="color:var(--muted);font-size:.75rem"> (WHOIS)</span>{{end}}
+                            </span>
+                </div>
+                {{range .DSData}}
+                <div class="dr"><span class="dk">Key Tag</span><span class="dv">{{.KeyTag}}</span></div>
+                <div class="dr"><span class="dk">Algo</span><span class="dv">{{.Algorithm}}</span></div>
+                <div class="dr"><span class="dk">Digest Type</span><span class="dv">{{.DigestType}}</span></div>
+                <div class="dr"><span class="dk">Digest</span><span class="dv" style="font-family:'Space Mono',monospace;font-size:.6rem;color:var(--muted)">{{.Digest}}</span></div>
+                {{end}}
+            </div>
+        </div>
+
+    </div><!-- /igrid -->
+    {{end}}<!-- /query type switch -->
+
+    <!-- Non-blocking warnings (IP/ASN) -->
+    {{if or (isIP .QueryType) (isASN .QueryType)}}
+    {{range .Warnings}}
+    <div class="notice notice-warn">
+        <div class="ni">&#9888;&#65039;</div>
+        <div class="nt"><strong class="warn">{{T "result.warning"}}</strong> — {{.}}</div>
+    </div>
+    {{end}}
+    {{end}}
+
+    <!-- Raw data -->
+    <div class="raw-sec">
+        <button class="rt" id="rb" onclick="tog()">
+            <span>&#128196;</span>
+            {{if isRDAP .Source}}<span>{{T "result.raw_rdap"}}</span>
+            {{else}}<span>{{T "result.raw_whois"}}</span>{{end}}
+            <span class="arr" id="ra">&#9654;</span>
+        </button>
+        <div class="rb" id="rd">
+            {{if isRDAP .Source}}
+            <pre>{{.RawJSON}}</pre>
+            {{else}}
+            <pre>{{.WhoisRaw}}</pre>{{end}}
+        </div>
+    </div>
+
+    <div class="api-hint">
+        <a href="/api/lookup?query={{.Domain}}" target="_blank">&#128196; {{T "result.view_json"}}</a>
+        &nbsp;&middot;&nbsp;
+        <a href="/api/status" target="_blank">&#9881; {{T "result.bootstrap_status"}}</a>
+    </div>
+
+    {{end}}<!-- /if Error -->
+</main>
+<script src="/static/js/result.js"></script>
+</body>
+
+</html>

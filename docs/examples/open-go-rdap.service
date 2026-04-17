@@ -1,0 +1,29 @@
+[Unit]
+Description=OpenGoRdap — Service de lookup RDAP/WHOIS
+After=network.target
+
+[Service]
+Type=simple
+User=open-go-rdap
+Group=open-go-rdap
+WorkingDirectory=/opt/open-go-rdap
+ExecStart=/opt/open-go-rdap/open-go-rdap -c /opt/open-go-rdap/config.yaml
+Restart=on-failure
+RestartSec=5
+
+# Durcissement
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/opt/open-go-rdap
+
+# Variables d'environnement (alternative au fichier config.yaml)
+# Environment=OGR_HOST=127.0.0.1
+# Environment=OGR_PORT=8080
+# Environment=OGR_RATE_LIMIT=12
+# Environment=OGR_LOG_LEVEL=info
+# Environment=OGR_CORS_ORIGIN=
+
+[Install]
+WantedBy=multi-user.target
