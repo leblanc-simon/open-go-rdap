@@ -350,8 +350,17 @@ func (c *Client) doRequest(ctx context.Context, u string) (*rdapResponse, error)
 	return &r, nil
 }
 
+// isPrivateIP returns true if the IP belongs to a private, loopback,
+// link-local, or otherwise reserved range.
+func isPrivateIP(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsUnspecified() ||
+		ip.Equal(net.ParseIP("169.254.169.254"))
+}
+
 // isSafeURL checks that a referral URL does not point to internal
-// resources (SSRF protection).
+// resources (SSRF protection). It resolves hostnames to guard against
+// DNS rebinding attacks.
 func isSafeURL(raw string) bool {
 	parsed, err := url.Parse(raw)
 	if err != nil {
@@ -373,16 +382,18 @@ func isSafeURL(raw string) bool {
 		return false
 	}
 
-	// Check if it's an IP address
-	ip := net.ParseIP(host)
-	if ip != nil {
-		// Block private and reserved ranges
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-			ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
-			return false
-		}
-		// Block cloud metadata (169.254.169.254)
-		if ip.Equal(net.ParseIP("169.254.169.254")) {
+	// Check if it's a literal IP address
+	if ip := net.ParseIP(host); ip != nil {
+		return !isPrivateIP(ip)
+	}
+
+	// Resolve hostname to protect against DNS rebinding
+	ips, err := net.LookupIP(host)
+	if err != nil {
+		return false
+	}
+	for _, ip := range ips {
+		if isPrivateIP(ip) {
 			return false
 		}
 	}
@@ -541,7 +552,10 @@ func (c *Client) assignEntities(entities []rdapEntity, info *model.DomainInfo) {
 // ─── Parsing IP / ASN ─────────────────────────────────────────────────────────
 
 func (c *Client) parseIPResponse(r *rdapResponse, info *model.DomainInfo) *model.DomainInfo {
-	pretty, _ := json.MarshalIndent(r, "", "  ")
+	pretty, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		log.Printf("[rdap] parseIPResponse: marshal error: %v", err)
+	}
 	info.RawJSON = string(pretty)
 	info.Status = r.Status
 	info.Handle = r.Handle
@@ -581,7 +595,10 @@ func (c *Client) parseIPResponse(r *rdapResponse, info *model.DomainInfo) *model
 }
 
 func (c *Client) parseASNResponse(r *rdapResponse, info *model.DomainInfo) *model.DomainInfo {
-	pretty, _ := json.MarshalIndent(r, "", "  ")
+	pretty, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		log.Printf("[rdap] parseASNResponse: marshal error: %v", err)
+	}
 	info.RawJSON = string(pretty)
 	info.Status = r.Status
 	info.Handle = r.Handle

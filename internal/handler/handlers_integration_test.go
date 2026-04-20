@@ -1,23 +1,17 @@
 package handler
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"rdap-lookup/internal/bootstrap"
 	"rdap-lookup/internal/rdap"
 )
-
-func fakeIP(i int) string  { return fmt.Sprintf("10.0.%d.%d", i>>8, i&0xff) }
-func timeStale() time.Time { return time.Now().Add(-10 * time.Minute) }
 
 // newTestApp builds an App with a minimal in-memory template filesystem and
 // fresh bootstrap/RDAP clients. No network I/O happens in any test that stops
@@ -32,14 +26,10 @@ func newTestApp(t *testing.T) *App {
 		"result.html": {Data: []byte(`<!doctype html><title>result</title><main>{{.Domain}}|{{.Error}}</main>`)},
 	}
 
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-
 	reg := bootstrap.New()
 	a := &App{
 		Reg:        reg,
 		RdapCl:     rdap.NewClient(reg),
-		Limiter:    NewRateLimiter(ctx, 100),
 		TemplateFS: tmplFS,
 	}
 	a.InitTemplates()
@@ -131,83 +121,5 @@ func TestLookupHandler_InvalidDomainRenders(t *testing.T) {
 	body, _ := io.ReadAll(rr.Body)
 	if !strings.Contains(string(body), "result") {
 		t.Fatalf("body does not contain rendered result template: %q", body)
-	}
-}
-
-func TestCorsMiddleware_SecurityHeaders(t *testing.T) {
-	a := newTestApp(t)
-	h := a.CorsMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, req)
-
-	want := map[string]string{
-		"X-Content-Type-Options": "nosniff",
-		"X-Frame-Options":        "SAMEORIGIN",
-		"Referrer-Policy":        "strict-origin-when-cross-origin",
-	}
-	for k, v := range want {
-		if got := rr.Header().Get(k); got != v {
-			t.Errorf("%s = %q, want %q", k, got, v)
-		}
-	}
-	if csp := rr.Header().Get("Content-Security-Policy"); csp == "" {
-		t.Error("Content-Security-Policy header missing")
-	}
-}
-
-func TestRateLimitMiddleware_TooManyRequests(t *testing.T) {
-	a := newTestApp(t)
-	// Override with a strict rate.
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-	a.Limiter = NewRateLimiter(ctx, 1)
-
-	h := a.RateLimitMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-
-	req := httptest.NewRequest(http.MethodGet, "/api/lookup", nil)
-	req.RemoteAddr = "9.9.9.9:1000"
-
-	rr1 := httptest.NewRecorder()
-	h.ServeHTTP(rr1, req)
-	if rr1.Code != http.StatusOK {
-		t.Fatalf("first request: status = %d, want 200", rr1.Code)
-	}
-
-	rr2 := httptest.NewRecorder()
-	h.ServeHTTP(rr2, req)
-	if rr2.Code != http.StatusTooManyRequests {
-		t.Fatalf("second request: status = %d, want 429", rr2.Code)
-	}
-	if ct := rr2.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
-		t.Fatalf("content-type = %q, want application/json*", ct)
-	}
-}
-
-func TestRateLimiter_EvictsBeyondThreshold(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	rl := NewRateLimiter(ctx, 1)
-
-	// Fill past the threshold with stale entries; new allow() should trigger
-	// inline eviction, not unbounded growth.
-	rl.mu.Lock()
-	for i := 0; i < maxVisitors+5; i++ {
-		rl.visitors[fakeIP(i)] = &visitor{tokens: 0, lastReset: timeStale()}
-	}
-	rl.mu.Unlock()
-
-	rl.allow("new-client")
-
-	rl.mu.Lock()
-	size := len(rl.visitors)
-	rl.mu.Unlock()
-	if size > maxVisitors {
-		t.Fatalf("visitors map size = %d, want <= %d after eviction", size, maxVisitors)
 	}
 }

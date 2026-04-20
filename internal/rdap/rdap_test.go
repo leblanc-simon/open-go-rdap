@@ -7,8 +7,8 @@ func TestIsSafeURL(t *testing.T) {
 		url  string
 		safe bool
 	}{
-		{"https://rdap.example.com/domain/test.com", true},
-		{"http://rdap.example.com/domain/test.com", true},
+		{"https://8.8.8.8/domain/test.com", true},
+		{"http://1.1.1.1/domain/test.com", true},
 		{"ftp://rdap.example.com/domain/test.com", false},
 		{"https://localhost/domain/test.com", false},
 		{"https://127.0.0.1/domain/test.com", false},

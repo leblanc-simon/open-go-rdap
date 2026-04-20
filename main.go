@@ -20,6 +20,7 @@ import (
 	"rdap-lookup/internal/bootstrap"
 	"rdap-lookup/internal/config"
 	"rdap-lookup/internal/handler"
+	"rdap-lookup/internal/middleware"
 	"rdap-lookup/internal/rdap"
 )
 
@@ -101,13 +102,13 @@ func main() {
 	a := &handler.App{
 		Reg:        reg,
 		RdapCl:     rdapCl,
-		CorsOrigin: cfg.Cors.Origin,
-		Limiter:    handler.NewRateLimiter(ctx, cfg.Server.RateLimit),
 		TemplateFS: tmplFS,
 		Debug:      debug,
 	}
 
 	a.InitTemplates()
+
+	limiter := middleware.NewRateLimiter(ctx, cfg.Server.RateLimit)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.IndexHandler)
@@ -126,9 +127,18 @@ func main() {
 	port := strconv.Itoa(cfg.Server.Port)
 	addr := host + ":" + port
 
+	middleware.SetTrustedProxies(cfg.Server.TrustedProxies)
+
 	srv := &http.Server{
-		Addr:    addr,
-		Handler: a.CorsMiddleware(a.RateLimitMiddleware(mux)),
+		Addr: addr,
+		Handler: middleware.Cors(cfg.Cors.Origin)(
+			middleware.RateLimit(limiter)(
+				middleware.Link()(mux),
+			),
+		),
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  120 * time.Second,
 	}
 
 	// Graceful shutdown

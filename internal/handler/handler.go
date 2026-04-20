@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -35,99 +34,8 @@ type App struct {
 	indexTmpl  *template.Template
 	resultTmpl *template.Template
 	aboutTmpl  *template.Template
-	CorsOrigin string
-	Limiter    *RateLimiter
 	TemplateFS fs.FS
 	Debug      bool
-}
-
-// ─── Rate Limiter (token bucket per IP) ───────────────────────────────────────
-
-// maxVisitors caps the rate limiter map size to prevent memory exhaustion
-// from adversarial clients rotating source IPs. When exceeded, cleanup uses
-// a more aggressive cutoff to reclaim entries faster.
-const maxVisitors = 10000
-
-type RateLimiter struct {
-	mu       sync.Mutex
-	visitors map[string]*visitor
-	rate     int // allowed requests per minute
-}
-
-type visitor struct {
-	tokens    int
-	lastReset time.Time
-}
-
-func NewRateLimiter(ctx context.Context, ratePerMinute int) *RateLimiter {
-	rl := &RateLimiter{
-		visitors: make(map[string]*visitor),
-		rate:     ratePerMinute,
-	}
-	// Periodic cleanup of expired entries
-	go func() {
-		ticker := time.NewTicker(5 * time.Minute)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				rl.cleanup()
-			}
-		}
-	}()
-	return rl
-}
-
-func (rl *RateLimiter) allow(ip string) bool {
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-
-	v, exists := rl.visitors[ip]
-	now := time.Now()
-
-	if !exists {
-		// Opportunistic inline cleanup when the map is saturated. Prevents
-		// unbounded growth under IP-rotation flood attacks.
-		if len(rl.visitors) >= maxVisitors {
-			rl.evictLocked(now.Add(-1 * time.Minute))
-		}
-		rl.visitors[ip] = &visitor{tokens: rl.rate - 1, lastReset: now}
-		return true
-	}
-
-	// Refill tokens if a minute has elapsed
-	if time.Since(v.lastReset) >= time.Minute {
-		v.tokens = rl.rate
-		v.lastReset = now
-	}
-
-	if v.tokens <= 0 {
-		return false
-	}
-
-	v.tokens--
-	return true
-}
-
-func (rl *RateLimiter) cleanup() {
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-	cutoff := time.Now().Add(-5 * time.Minute)
-	if len(rl.visitors) > maxVisitors {
-		cutoff = time.Now().Add(-1 * time.Minute)
-	}
-	rl.evictLocked(cutoff)
-}
-
-// evictLocked removes visitor entries older than cutoff. Caller must hold rl.mu.
-func (rl *RateLimiter) evictLocked(cutoff time.Time) {
-	for ip, v := range rl.visitors {
-		if v.lastReset.Before(cutoff) {
-			delete(rl.visitors, ip)
-		}
-	}
 }
 
 // ─── Input sanitization ──────────────────────────────────────────────────────
@@ -162,10 +70,17 @@ func sanitizeDomain(raw string) string {
 	return s
 }
 
+// maxInputLength is the maximum allowed length for a query input.
+// 253 is the max length for a FQDN; we allow a small margin for prefixes like "AS".
+const maxInputLength = 253
+
 // sanitize cleans the input based on the detected query type.
 func sanitize(raw string) string {
 	s := strings.TrimSpace(raw)
 	if s == "" {
+		return ""
+	}
+	if len(s) > maxInputLength {
 		return ""
 	}
 
@@ -184,7 +99,13 @@ func sanitize(raw string) string {
 
 // ─── Main lookup logic ────────────────────────────────────────────────────────
 
-func (a *App) lookup(ctx context.Context, raw string, lang i18n.Lang) *model.DomainInfo {
+// lookupTimeout is the maximum duration for a single lookup operation.
+const lookupTimeout = 30 * time.Second
+
+func (a *App) lookup(parentCtx context.Context, raw string, lang i18n.Lang) *model.DomainInfo {
+	ctx, cancel := context.WithTimeout(parentCtx, lookupTimeout)
+	defer cancel()
+
 	input := sanitize(raw)
 	if input == "" {
 		return &model.DomainInfo{
@@ -389,77 +310,3 @@ func detectLang(r *http.Request) i18n.Lang {
 	return i18n.Detect(r.Header.Get("Accept-Language"))
 }
 
-// ─── Middleware ────────────────────────────────────────────────────────────────
-
-func (a *App) CorsMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
-		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		// 'unsafe-inline' for scripts is required by existing inline onclick
-		// handlers (templates/index.html, result.html). Remove once those are
-		// migrated to external event listeners.
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
-		if a.CorsOrigin != "" {
-			w.Header().Set("Access-Control-Allow-Origin", a.CorsOrigin)
-			w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type")
-			if r.Method == http.MethodOptions {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func (a *App) RateLimitMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/static/") {
-			ip := extractIP(r)
-			if !a.Limiter.allow(ip) {
-				lang := detectLang(r)
-				w.Header().Set("Content-Type", "application/json; charset=utf-8")
-				w.WriteHeader(http.StatusTooManyRequests)
-				fmt.Fprintf(w, `{"error":%q}`, i18n.T(lang, "error.rate_limit"))
-				return
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func extractIP(r *http.Request) string {
-	// Behind a reverse proxy
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if parts := strings.SplitN(xff, ",", 2); len(parts) > 0 {
-			return strings.TrimSpace(parts[0])
-		}
-	}
-	if xri := r.Header.Get("X-Real-IP"); xri != "" {
-		return strings.TrimSpace(xri)
-	}
-	// Fallback to RemoteAddr
-	addr := r.RemoteAddr
-	if i := strings.LastIndex(addr, ":"); i != -1 {
-		return addr[:i]
-	}
-	return addr
-}
-
-// ─── Render helper ────────────────────────────────────────────────────────────
-
-func renderTemplate(w http.ResponseWriter, tmpl *template.Template, statusCode int, data any) error {
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, data); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if statusCode != 0 && statusCode != http.StatusOK {
-		w.WriteHeader(statusCode)
-	}
-	if _, err := buf.WriteTo(w); err != nil {
-		return err
-	}
-	return nil
-}

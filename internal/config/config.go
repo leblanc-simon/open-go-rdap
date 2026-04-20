@@ -2,9 +2,10 @@ package config
 
 type Config struct {
 	Server struct {
-		Host      string `yaml:"host" env:"OGR_HOST"`
-		Port      int    `yaml:"port" env:"OGR_PORT" env-default:"8080"`
-		RateLimit int    `yaml:"rate_limit" env:"OGR_RATE_LIMIT" env-default:"12"`
+		Host           string   `yaml:"host" env:"OGR_HOST"`
+		Port           int      `yaml:"port" env:"OGR_PORT" env-default:"8080"`
+		RateLimit      int      `yaml:"rate_limit" env:"OGR_RATE_LIMIT" env-default:"12"`
+		TrustedProxies []string `yaml:"trusted_proxies" env:"OGR_TRUSTED_PROXIES"`
 	} `yaml:"server"`
 
 	Cors struct {
