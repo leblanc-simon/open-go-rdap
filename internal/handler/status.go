@@ -2,7 +2,7 @@ package handler
 
 import (
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -18,6 +18,6 @@ func (a *App) StatusHandler(w http.ResponseWriter, r *http.Request) {
 		"bootstrapAge":      time.Since(loaded).Round(time.Second).String(),
 		"ready":             a.Reg.ServiceCount() > 0,
 	}); err != nil {
-		log.Printf("[status] encode error: %v", err)
+		slog.Error("status: encode error", "err", err)
 	}
 }

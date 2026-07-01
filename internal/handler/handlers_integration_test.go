@@ -5,9 +5,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"leblanc.io/open-go-base/i18n"
 
 	"rdap-lookup/internal/bootstrap"
 	"rdap-lookup/internal/rdap"
@@ -26,10 +29,16 @@ func newTestApp(t *testing.T) *App {
 		"result.html": {Data: []byte(`<!doctype html><title>result</title><main>{{.Domain}}|{{.Error}}</main>`)},
 	}
 
+	bundle, err := i18n.NewFS(os.DirFS("../../locales"), ".", "en")
+	if err != nil {
+		t.Fatalf("load locales: %v", err)
+	}
+
 	reg := bootstrap.New()
 	a := &App{
 		Reg:        reg,
 		RdapCl:     rdap.NewClient(reg),
+		I18n:       bundle,
 		TemplateFS: tmplFS,
 	}
 	a.InitTemplates()

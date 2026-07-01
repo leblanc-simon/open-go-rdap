@@ -1,134 +1,28 @@
 package middleware
 
 import (
-	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
-	"time"
+
+	"leblanc.io/open-go-base/i18n"
 )
 
-func fakeIP(i int) string  { return fmt.Sprintf("10.0.%d.%d", i>>8, i&0xff) }
-func timeStale() time.Time { return time.Now().Add(-10 * time.Minute) }
-
-func TestRateLimiterAllow(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	rl := NewRateLimiter(ctx, 3)
-	ip := "192.168.1.1"
-
-	for i := range 3 {
-		if !rl.allow(ip) {
-			t.Errorf("request %d should be allowed", i+1)
-		}
+// testBundle loads the on-disk locale files (shared with the running binary,
+// which embeds the same directory) so rate-limit responses can be localized.
+func testBundle(t *testing.T) *i18n.Bundle {
+	t.Helper()
+	b, err := i18n.NewFS(os.DirFS("../../locales"), ".", "en")
+	if err != nil {
+		t.Fatalf("load locales: %v", err)
 	}
-	if rl.allow(ip) {
-		t.Error("4th request should be denied")
-	}
+	return b
 }
 
-func TestRateLimiterDifferentIPs(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	rl := NewRateLimiter(ctx, 1)
-
-	if !rl.allow("1.1.1.1") {
-		t.Error("first IP should be allowed")
-	}
-	if !rl.allow("2.2.2.2") {
-		t.Error("second IP should be allowed")
-	}
-	if rl.allow("1.1.1.1") {
-		t.Error("first IP should be denied (limit reached)")
-	}
-}
-
-func TestRateLimiterCleanup(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	rl := NewRateLimiter(ctx, 1)
-	rl.allow("old-ip")
-
-	rl.mu.Lock()
-	rl.visitors["old-ip"].lastReset = time.Now().Add(-10 * time.Minute)
-	rl.mu.Unlock()
-
-	rl.cleanup()
-
-	rl.mu.Lock()
-	_, exists := rl.visitors["old-ip"]
-	rl.mu.Unlock()
-
-	if exists {
-		t.Error("old entry should have been cleaned up")
-	}
-}
-
-func TestRateLimiter_EvictsBeyondThreshold(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	rl := NewRateLimiter(ctx, 1)
-
-	rl.mu.Lock()
-	for i := 0; i < maxVisitors+5; i++ {
-		rl.visitors[fakeIP(i)] = &visitor{tokens: 0, lastReset: timeStale()}
-	}
-	rl.mu.Unlock()
-
-	rl.allow("new-client")
-
-	rl.mu.Lock()
-	size := len(rl.visitors)
-	rl.mu.Unlock()
-	if size > maxVisitors {
-		t.Fatalf("visitors map size = %d, want <= %d after eviction", size, maxVisitors)
-	}
-}
-
-func TestExtractIP(t *testing.T) {
-	// Configure 9.9.9.9 as a trusted proxy so XFF/XRI headers are honoured
-	SetTrustedProxies([]string{"9.9.9.9"})
-	t.Cleanup(func() { SetTrustedProxies(nil) })
-
-	tests := []struct {
-		name       string
-		xff        string
-		xri        string
-		remoteAddr string
-		want       string
-	}{
-		{"X-Forwarded-For", "1.2.3.4, 5.6.7.8", "", "9.9.9.9:1234", "1.2.3.4"},
-		{"X-Real-IP", "", "10.0.0.1", "9.9.9.9:1234", "10.0.0.1"},
-		{"RemoteAddr with port", "", "", "192.168.1.1:5678", "192.168.1.1"},
-		{"RemoteAddr without port", "", "", "192.168.1.1", "192.168.1.1"},
-		{"XFF ignored from untrusted", "1.2.3.4", "", "8.8.8.8:1234", "8.8.8.8"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := &http.Request{
-				RemoteAddr: tt.remoteAddr,
-				Header:     http.Header{},
-			}
-			if tt.xff != "" {
-				r.Header.Set("X-Forwarded-For", tt.xff)
-			}
-			if tt.xri != "" {
-				r.Header.Set("X-Real-IP", tt.xri)
-			}
-			if got := ExtractIP(r); got != tt.want {
-				t.Errorf("ExtractIP() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestCors_SecurityHeaders(t *testing.T) {
-	h := Cors("")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func TestSecurityHeaders(t *testing.T) {
+	h := SecurityHeaders()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -151,12 +45,46 @@ func TestCors_SecurityHeaders(t *testing.T) {
 	}
 }
 
-func TestRateLimit_TooManyRequests(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-	rl := NewRateLimiter(ctx, 1)
+func TestCORS_AllowsConfiguredOrigin(t *testing.T) {
+	const origin = "https://app.example.com"
+	h := CORS(origin)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
 
-	h := RateLimit(rl)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Origin", origin)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+
+	if got := rr.Header().Get("Access-Control-Allow-Origin"); got != origin {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, origin)
+	}
+}
+
+func TestCORS_DisabledWhenEmpty(t *testing.T) {
+	h := CORS("")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Origin", "https://anything.example.com")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+
+	if got := rr.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("CORS désactivé attendu, mais Allow-Origin = %q", got)
+	}
+	if rr.Code != http.StatusOK {
+		t.Errorf("requête devrait passer, code = %d", rr.Code)
+	}
+}
+
+func TestRateLimiter_TooManyRequestsJSON(t *testing.T) {
+	mw, err := NewRateLimiter(1, nil, testBundle(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -176,6 +104,146 @@ func TestRateLimit_TooManyRequests(t *testing.T) {
 	}
 	if ct := rr2.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		t.Fatalf("content-type = %q, want application/json*", ct)
+	}
+	if body := rr2.Body.String(); !strings.HasPrefix(body, `{"error":`) {
+		t.Errorf("body = %q, want a localized JSON error", body)
+	}
+}
+
+func TestRateLimiter_StaticBypass(t *testing.T) {
+	mw, err := NewRateLimiter(1, nil, testBundle(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// Bien au-delà du seuil : /static/ ne doit jamais être limité.
+	for i := 0; i < 10; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/static/css/main.css", nil)
+		req.RemoteAddr = "9.9.9.9:1000"
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("static request %d: status = %d, want 200 (bypass)", i, rr.Code)
+		}
+	}
+}
+
+func TestRateLimiter_InvalidTrustedProxy(t *testing.T) {
+	if _, err := NewRateLimiter(10, []string{"not-an-ip"}, testBundle(t)); err == nil {
+		t.Error("attendu une erreur pour un proxy de confiance invalide")
+	}
+}
+
+// Sans proxy de confiance, la clé de limitation est RemoteAddr : faire varier
+// X-Forwarded-For ne doit PAS octroyer un nouveau quota (défense anti-usurpation).
+func TestRateLimiter_IgnoresXFFWithoutTrustedProxy(t *testing.T) {
+	mw, err := NewRateLimiter(1, nil, testBundle(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req1 := httptest.NewRequest(http.MethodGet, "/api/lookup", nil)
+	req1.RemoteAddr = "9.9.9.9:1000"
+	req1.Header.Set("X-Forwarded-For", "1.1.1.1")
+	rr1 := httptest.NewRecorder()
+	h.ServeHTTP(rr1, req1)
+	if rr1.Code != http.StatusOK {
+		t.Fatalf("première requête : status = %d, want 200", rr1.Code)
+	}
+
+	// Même pair, IP client X-Forwarded-For différente : doit être limitée
+	// (XFF ignoré car aucun proxy de confiance n'est configuré).
+	req2 := httptest.NewRequest(http.MethodGet, "/api/lookup", nil)
+	req2.RemoteAddr = "9.9.9.9:1000"
+	req2.Header.Set("X-Forwarded-For", "2.2.2.2")
+	rr2 := httptest.NewRecorder()
+	h.ServeHTTP(rr2, req2)
+	if rr2.Code != http.StatusTooManyRequests {
+		t.Fatalf("XFF non fiable devrait être ignoré : status = %d, want 429", rr2.Code)
+	}
+}
+
+// Derrière un proxy de confiance, la clé provient de X-Forwarded-For : deux IP
+// clientes distinctes derrière le même proxy obtiennent chacune leur quota.
+func TestRateLimiter_HonorsXFFWithTrustedProxy(t *testing.T) {
+	mw, err := NewRateLimiter(1, []string{"9.9.9.9"}, testBundle(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	for _, client := range []string{"1.1.1.1", "2.2.2.2"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/lookup", nil)
+		req.RemoteAddr = "9.9.9.9:1000"
+		req.Header.Set("X-Forwarded-For", client)
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("client %s via proxy de confiance : status = %d, want 200", client, rr.Code)
+		}
+	}
+}
+
+// Le corps du 429 doit contenir le message traduit négocié via Accept-Language,
+// pas seulement l'enveloppe JSON.
+func TestRateLimiter_LocalizedMessage(t *testing.T) {
+	mw, err := NewRateLimiter(1, nil, testBundle(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	newReq := func() *http.Request {
+		req := httptest.NewRequest(http.MethodGet, "/api/lookup", nil)
+		req.RemoteAddr = "9.9.9.9:1000"
+		req.Header.Set("Accept-Language", "fr")
+		return req
+	}
+
+	h.ServeHTTP(httptest.NewRecorder(), newReq()) // consomme le quota
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, newReq())
+
+	if rr.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429", rr.Code)
+	}
+	want := testBundle(t).Localizer("fr", "").T("error.rate_limit")
+	if want == "" || want == "error.rate_limit" {
+		t.Fatalf("traduction FR de error.rate_limit absente : %q", want)
+	}
+	if body := rr.Body.String(); !strings.Contains(body, want) {
+		t.Errorf("corps = %q, doit contenir le message FR %q", body, want)
+	}
+}
+
+// Une origine hors allowlist ne doit jamais être reflétée dans
+// Access-Control-Allow-Origin, tout en laissant la requête atteindre le handler.
+func TestCORS_RejectsDisallowedOrigin(t *testing.T) {
+	const allowed = "https://app.example.com"
+	h := CORS(allowed)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Origin", "https://evil.example.com")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+
+	if got := rr.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("origine non autorisée ne doit pas être reflétée, Allow-Origin = %q", got)
+	}
+	if rr.Code != http.StatusOK {
+		t.Errorf("la requête doit tout de même atteindre le handler, code = %d", rr.Code)
 	}
 }
 

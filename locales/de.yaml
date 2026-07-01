@@ -1,0 +1,130 @@
+about.back: Zurück zur Startseite
+about.credit_claude: KI-Assistent
+about.credit_junie: KI-Assistent
+about.credit_simon: Autor &amp; Betreuer
+about.credits_text: OpenGoRDAP ist das Ergebnis einer Zusammenarbeit zwischen Menschen und KI-Assistenten — ein kleines Experiment, wie Pair-Programming im Jahr 2026 aussieht. Der Quellcode ist auf <a href="https://github.com/leblanc-simon/open-go-rdap">GitHub</a> verfügbar.
+about.credits_title: Erstellt mit
+about.home: Startseite
+about.license_clause: Mach einfach, was zum Teufel du willst.
+about.license_full: Do What The Fuck You Want To Public License
+about.license_text: 'Diese Software steht unter der <strong>WTFPL</strong>. Mit anderen Worten: Machen Sie damit, was Sie wollen — nutzen, forken, verkaufen, auf ein T-Shirt drucken. Keine Auflagen.'
+about.license_title: Lizenz
+about.link: Über
+about.subtitle: Ein transparenter Blick darauf, wie dieses Projekt entstand
+about.tag: Credits & Lizenz
+about.title: Über
+bootstrap.ago: vor {{.Duration}}
+bootstrap.just_now: gerade eben
+bootstrap.not_loaded: nicht geladen
+error.empty_query: Bitte geben Sie einen Domainnamen, eine IP-Adresse oder eine ASN ein (z.B. beispiel.de, 8.8.8.8, AS15169)
+error.internal: Interner Fehler
+error.invalid_asn: 'Ungültige AS-Nummer: {{.Input}}'
+error.invalid_domain: Bitte geben Sie einen gültigen Domainnamen ein (z.B. beispiel.de)
+error.missing_query: Parameter 'query' fehlt (Domain, IP oder ASN)
+error.rate_limit: zu viele Anfragen, bitte versuchen Sie es in einer Minute erneut
+error.rdap_whois_failed: 'RDAP ist für .{{.TLD}} nicht verfügbar, und WHOIS ist fehlgeschlagen: {{.Err}}'
+event.deletion: Löschung
+event.expiration: Ablauf
+event.last_changed: Letzte Änderung
+event.locked: Gesperrt
+event.rdap_update: RDAP-DB-Aktualisierung
+event.registration: Registrierung
+event.reinstantiation: Neuinstanziierung
+event.reregistration: Neuregistrierung
+event.transfer: Transfer
+event.unlocked: Entsperrt
+index.bs_fallback: rdap.org als Fallback verwendet
+index.bs_loaded: Dienste geladen
+index.bs_loading: wird geladen…
+index.bs_published: veröffentlicht am
+index.bs_updated: aktualisiert
+index.examples: 'Z.B.:'
+index.feat_bootstrap: IANA Bootstrap RFC 7484
+index.feat_dnssec: DNSSEC &amp; EPP-Status
+index.feat_types: Domains, IP &amp; ASN
+index.label: Domain, IP-Adresse oder ASN
+index.placeholder: beispiel.de / 8.8.8.8 / AS15169
+index.resolution: Auflösung
+index.step1: Automatische Erkennung des Abfragetyps (Domain, IPv4, IPv6, ASN)
+index.step2: Laden des IANA-Bootstrap (<code>dns.json</code>, <code>ipv4.json</code>, <code>ipv6.json</code>, <code>asn.json</code>) zur Ermittlung des RDAP-Servers
+index.step3: Direkte RDAP-Abfrage an die Registry + Referral-Link-Verfolgung (Domains)
+index.step4: Falls die TLD im Bootstrap fehlt → WHOIS-Fallback (TCP-Port 43) mit Referral-Verfolgung
+index.submit: Suchen
+index.subtitle: Abfrage des Registration Data Access Protocol
+result.abuse_contact: Abuse-Kontakt
+result.address: Adresse
+result.admin_contact: Admin-Kontakt
+result.asn_end: ASN Ende
+result.asn_start: ASN Beginn
+result.back: Zurück
+result.bootstrap_status: Bootstrap-Status
+result.country: Land
+result.dnssec_disabled: Deaktiviert
+result.dnssec_enabled: Aktiviert
+result.dnssec_status: Status
+result.email: E-Mail
+result.end: Ende
+result.error_title: Daten konnten nicht abgerufen werden
+result.events: Ereignisse
+result.handle: Handle
+result.ip_network: IP-Netzwerk
+result.ip_version: IP-Version
+result.name: Name
+result.nameservers: Nameserver
+result.no_events: Keine Ereignisse verfügbar
+result.no_nameservers: Keine Nameserver gefunden
+result.org: Organisation
+result.parent_handle: Übergeordnetes Handle
+result.phone: Telefon
+result.raw_rdap: RDAP-Rohantwort (JSON)
+result.raw_whois: WHOIS-Rohantwort (Text)
+result.rdap_server: RDAP-Server
+result.rdap_unavailable: RDAP nicht verfügbar
+result.registrant: Registrant
+result.registrar: Registrar
+result.search_placeholder: Domain, IP oder ASN…
+result.start: Beginn
+result.tech_contact: Tech-Kontakt
+result.type: Typ
+result.view_json: Als JSON anzeigen (API)
+result.warning: Warnung
+result.whois_notice_info: Daten über WHOIS (Port 43) abgerufen. Einige Informationen können je nach Registry fehlen oder anders formatiert sein.
+result.whois_notice_text: verfügt über keinen RDAP-Server im IANA-Bootstrap-Verzeichnis
+result.whois_notice_title: WHOIS-Protokoll verwendet
+result.whois_server: WHOIS-Server
+status.active: Die Objektinstanz wird verwendet. Bei Domainnamen bedeutet dies, dass der Domainname im DNS veröffentlicht ist. Bei Netzwerk- und Autnum-Registrierungen bedeutet dies, dass sie für die Nutzung in operativen Netzwerken zugewiesen sind. Entspricht dem Status «OK» des Extensible Provisioning Protocol (EPP).
+status.add_period: Diese Karenzzeit wird nach der Erstregistrierung des Objekts gewährt. Wird das Objekt vom Client während dieser Zeit gelöscht, gewährt der Server eine Gutschrift für die Registrierungskosten. Entspricht dem Domain Registry Grace Period Mapping für das Extensible Provisioning Protocol (EPP).
+status.administrative: Die Objektinstanz wurde administrativ zugewiesen (d.h. nicht zur Nutzung durch den Empfänger in eigenen operativen Netzwerken bestimmt).
+status.associated: Die Objektinstanz ist mit anderen Objektinstanzen in der Registry verknüpft. Dies wird am häufigsten verwendet, um anzuzeigen, dass ein Nameserver mit einer Domain verknüpft ist oder dass eine Entität mit einer Netzwerkressource oder Domain verknüpft ist.
+status.auto_renew_period: Diese Karenzzeit wird gewährt, nachdem eine Registrierungsperiode abgelaufen ist und automatisch vom Server verlängert wurde. Wird das Objekt vom Client während dieser Zeit gelöscht, gewährt der Server eine Gutschrift für die Kosten der automatischen Verlängerung. Entspricht dem Domain Registry Grace Period Mapping für das Extensible Provisioning Protocol (EPP).
+status.client_delete_prohibited: Der Client hat angefordert, dass Löschanfragen für das Objekt abgelehnt werden müssen. Entspricht dem Domain Name Mapping des Extensible Provisioning Protocol (EPP).
+status.client_hold: Der Client hat angefordert, dass die DNS-Delegierungsinformationen für das Objekt NICHT veröffentlicht werden dürfen. Entspricht dem Domain Name Mapping des Extensible Provisioning Protocol (EPP).
+status.client_renew_prohibited: Der Client hat angefordert, dass Verlängerungsanfragen für das Objekt abgelehnt werden müssen. Entspricht dem Domain Name Mapping des Extensible Provisioning Protocol (EPP).
+status.client_transfer_prohibited: Der Client hat angefordert, dass Transferanfragen für das Objekt abgelehnt werden müssen. Entspricht dem Domain Name Mapping des Extensible Provisioning Protocol (EPP).
+status.client_update_prohibited: Der Client hat angefordert, dass Aktualisierungsanfragen für das Objekt (außer der Entfernung dieses Status) abgelehnt werden müssen. Entspricht dem Domain Name Mapping des Extensible Provisioning Protocol (EPP).
+status.delete_prohibited: Die Löschung der Registrierung der Objektinstanz ist untersagt. Dieser Status gilt normalerweise für DNR-Domainnamen.
+status.inactive: Die Objektinstanz wird nicht verwendet. Siehe «active».
+status.locked: Änderungen an der Objektinstanz können nicht vorgenommen werden, einschließlich der Verknüpfung mit anderen Objektinstanzen.
+status.obscured: Einige Informationen der Objektinstanz wurden verändert, um die tatsächlichen Informationen nicht leicht preiszugeben. Dies wird am häufigsten bei Entitäten angewendet.
+status.pending_create: Eine Anfrage zur Erstellung der Objektinstanz wurde empfangen, aber diese Aktion ist noch nicht abgeschlossen.
+status.pending_delete: Eine Anfrage zur Löschung der Objektinstanz wurde empfangen, aber diese Aktion ist noch nicht abgeschlossen. Bei Domains kann dies bedeuten, dass der Name nicht mehr im DNS veröffentlicht wird, aber noch nicht aus der Registry-Datenbank gelöscht wurde.
+status.pending_renew: Eine Anfrage zur Verlängerung der Objektinstanz wurde empfangen, aber diese Aktion ist noch nicht abgeschlossen.
+status.pending_restore: Ein Objekt wird nach der Rückgewinnungsperiode wiederhergestellt. Entspricht dem Domain Registry Grace Period Mapping für das Extensible Provisioning Protocol (EPP).
+status.pending_transfer: Eine Anfrage zum Transfer der Objektinstanz wurde empfangen, aber diese Aktion ist noch nicht abgeschlossen.
+status.pending_update: Eine Anfrage zur Aktualisierung oder Änderung der Objektinstanz wurde empfangen, aber diese Aktion ist noch nicht abgeschlossen.
+status.private: Die Informationen der Objektinstanz sind nicht für die Öffentlichkeit bestimmt. Dies wird am häufigsten bei Entitäten angewendet.
+status.proxy: Die Registrierung der Objektinstanz wurde durch einen Dritten vorgenommen. Dies wird am häufigsten bei Entitäten angewendet.
+status.redemption_period: Eine Löschung wurde empfangen, aber das Objekt wurde noch nicht endgültig gelöscht, da die Möglichkeit besteht, das Objekt wiederherzustellen und den Löschvorgang abzubrechen. Entspricht dem Domain Registry Grace Period Mapping für das Extensible Provisioning Protocol (EPP).
+status.removed: Einige Informationen der Objektinstanz wurden nicht verfügbar gemacht und entfernt. Dies wird am häufigsten bei Entitäten angewendet.
+status.renew_period: Diese Karenzzeit wird gewährt, nachdem eine Registrierungsperiode explizit vom Client verlängert wurde. Wird das Objekt vom Client während dieser Zeit gelöscht, gewährt der Server eine Gutschrift für die Verlängerungskosten. Entspricht dem Domain Registry Grace Period Mapping für das Extensible Provisioning Protocol (EPP).
+status.renew_prohibited: Die Verlängerung oder Neuregistrierung der Objektinstanz ist untersagt.
+status.reserved: Die Objektinstanz wurde einem IANA-Sonderadressregister zugewiesen.
+status.server_delete_prohibited: Der Server hat diesen Status gesetzt, damit Löschanfragen für das Objekt abgelehnt werden. Entspricht dem Domain Name Mapping des Extensible Provisioning Protocol (EPP).
+status.server_hold: Der Server hat diesen Status gesetzt, damit die DNS-Delegierungsinformationen für das Objekt NICHT veröffentlicht werden. Entspricht dem Domain Name Mapping des Extensible Provisioning Protocol (EPP).
+status.server_renew_prohibited: Der Server hat diesen Status gesetzt, damit Verlängerungsanfragen für das Objekt abgelehnt werden. Entspricht dem Domain Name Mapping des Extensible Provisioning Protocol (EPP).
+status.server_transfer_prohibited: Der Server hat diesen Status gesetzt, damit Transferanfragen für das Objekt abgelehnt werden. Entspricht dem Domain Name Mapping des Extensible Provisioning Protocol (EPP).
+status.server_update_prohibited: Der Server hat diesen Status gesetzt, damit Aktualisierungsanfragen für das Objekt (außer der Entfernung dieses Status) abgelehnt werden. Entspricht dem Domain Name Mapping des Extensible Provisioning Protocol (EPP).
+status.transfer_period: Diese Karenzzeit wird nach dem erfolgreichen Transfer der Registrierungsverwaltung von einem Client zu einem anderen gewährt. Wird das Objekt vom Client während dieser Zeit gelöscht, gewährt der Server eine Gutschrift für die Transferkosten. Entspricht dem Domain Registry Grace Period Mapping für das Extensible Provisioning Protocol (EPP).
+status.transfer_prohibited: Transfers der Registrierung von einem Registrar zu einem anderen sind untersagt. Dieser Status gilt normalerweise für DNR-Domainnamen.
+status.update_prohibited: Aktualisierungen der Objektinstanz sind untersagt.
+status.validated: Zeigt an, dass die Daten der Objektinstanz überprüft und als korrekt befunden wurden. Dieser Status findet sich üblicherweise bei Entitäten, um die Gültigkeit der Kontaktinformationen zu bestätigen.

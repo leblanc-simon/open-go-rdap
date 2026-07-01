@@ -1,30 +1,25 @@
 package middleware
 
-import "net/http"
+import (
+	"net/http"
 
-// Cors sets baseline security headers and, when origin is non-empty, the
-// CORS allow-origin / methods / headers plus a short-circuit for OPTIONS
-// preflight requests.
-func Cors(origin string) Middleware {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
-			w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-			// 'unsafe-inline' for scripts is required by existing inline onclick
-			// handlers (templates/index.html, result.html). Remove once those are
-			// migrated to external event listeners.
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
-			if origin != "" {
-				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type")
-				if r.Method == http.MethodOptions {
-					w.WriteHeader(http.StatusNoContent)
-					return
-				}
-			}
-			next.ServeHTTP(w, r)
-		})
+	"leblanc.io/open-go-base/appconf"
+	"leblanc.io/open-go-base/corsx"
+)
+
+// CORS returns a CORS middleware backed by open-go-base/corsx.
+//
+// When origin is empty, CORS is disabled (no Access-Control-* headers are
+// emitted), matching the previous behaviour. Otherwise the single configured
+// origin is allowed for the GET method only (the service is read-only), with
+// the Accept and Content-Type request headers.
+func CORS(origin string) Middleware {
+	if origin == "" {
+		return func(next http.Handler) http.Handler { return next }
 	}
+	return corsx.Middleware(appconf.CORS{
+		AllowedOrigins: []string{origin},
+		AllowedMethods: []string{http.MethodGet, http.MethodOptions},
+		AllowedHeaders: []string{"Accept", "Content-Type"},
+	})
 }

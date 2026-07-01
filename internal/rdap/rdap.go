@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -109,7 +109,6 @@ type publicID struct {
 type Client struct {
 	bootstrap *bootstrap.Registry
 	http      *http.Client
-	Debug     bool
 }
 
 func NewClient(bs *bootstrap.Registry) *Client {
@@ -139,9 +138,7 @@ func (c *Client) LookupIP(ctx context.Context, ipStr string) (*model.DomainInfo,
 	if serverBase != "" {
 		rdapURLs = append(rdapURLs, serverBase+"/ip/"+ipStr)
 		info.RDAPServer = serverBase
-		if c.Debug {
-			log.Printf("[rdap] IP %s → bootstrap server: %s", ipStr, serverBase)
-		}
+		slog.Debug("rdap: IP bootstrap server", "ip", ipStr, "server", serverBase)
 	}
 	rdapURLs = append(rdapURLs, "https://rdap.org/ip/"+ipStr)
 
@@ -160,9 +157,7 @@ func (c *Client) LookupIP(ctx context.Context, ipStr string) (*model.DomainInfo,
 			info.RDAPServer = before
 		}
 	}
-	if c.Debug {
-		log.Printf("[rdap] IP response received from %s", usedURL)
-	}
+	slog.Debug("rdap: IP response received", "url", usedURL)
 
 	// 4. Parse response
 	return c.parseIPResponse(rdapResp, info), nil
@@ -190,9 +185,7 @@ func (c *Client) LookupASN(ctx context.Context, asn uint32) (*model.DomainInfo, 
 	if serverBase != "" {
 		rdapURLs = append(rdapURLs, serverBase+"/autnum/"+asnStr)
 		info.RDAPServer = serverBase
-		if c.Debug {
-			log.Printf("[rdap] AS%s → bootstrap server: %s", asnStr, serverBase)
-		}
+		slog.Debug("rdap: ASN bootstrap server", "asn", asnStr, "server", serverBase)
 	}
 	rdapURLs = append(rdapURLs, "https://rdap.org/autnum/"+asnStr)
 
@@ -211,9 +204,7 @@ func (c *Client) LookupASN(ctx context.Context, asn uint32) (*model.DomainInfo, 
 			info.RDAPServer = before
 		}
 	}
-	if c.Debug {
-		log.Printf("[rdap] ASN response received from %s", usedURL)
-	}
+	slog.Debug("rdap: ASN response received", "url", usedURL)
 
 	// 4. Parse response
 	return c.parseASNResponse(rdapResp, info), nil
@@ -246,9 +237,7 @@ func (c *Client) Lookup(ctx context.Context, domain string) (*model.DomainInfo, 
 	if serverBase != "" {
 		rdapURLs = append(rdapURLs, serverBase+"/domain/"+domain)
 		info.RDAPServer = serverBase
-		if c.Debug {
-			log.Printf("[rdap] TLD .%s → bootstrap server: %s", tld, serverBase)
-		}
+		slog.Debug("rdap: TLD bootstrap server", "tld", tld, "server", serverBase)
 	} else if err == nil {
 		// Bootstrap loaded but TLD absent = no RDAP
 		return nil, &model.NoRDAPError{Domain: domain, TLD: tld}
@@ -278,17 +267,13 @@ func (c *Client) Lookup(ctx context.Context, domain string) (*model.DomainInfo, 
 			info.RDAPServer = parts[0]
 		}
 	}
-	if c.Debug {
-		log.Printf("[rdap] Response received from %s", usedURL)
-	}
+	slog.Debug("rdap: response received", "url", usedURL)
 
 	// 4. Follow referral link to registrar (if present)
 	// Inspired by handleResponse() in client.rdap.org/assets/client.js
 	referralRDAP := c.followReferral(ctx, rdapResp)
 	if referralRDAP != nil {
-		if c.Debug {
-			log.Printf("[rdap] Registrar referral followed, merging entities")
-		}
+		slog.Debug("rdap: registrar referral followed, merging entities")
 		// Merge referral entities into the main response
 		rdapResp.Entities = mergeEntities(rdapResp.Entities, referralRDAP.Entities)
 	}
@@ -306,9 +291,7 @@ func (c *Client) fetchRDAP(ctx context.Context, urls []string) (*rdapResponse, s
 			return rdapResp, u, nil
 		}
 		lastErr = err
-		if c.Debug {
-			log.Printf("[rdap] %s → %v", u, err)
-		}
+		slog.Debug("rdap: request failed", "url", u, "err", err)
 	}
 	return nil, "", lastErr
 }
@@ -411,16 +394,12 @@ func (c *Client) followReferral(ctx context.Context, r *rdapResponse) *rdapRespo
 			}
 			// SSRF protection: validate referral URL
 			if !isSafeURL(link.Href) {
-				if c.Debug {
-					log.Printf("[rdap] Referral blocked (unsafe URL): %s", link.Href)
-				}
+				slog.Debug("rdap: referral blocked (unsafe URL)", "url", link.Href)
 				continue
 			}
 			ref, err := c.doRequest(ctx, link.Href)
 			if err != nil {
-				if c.Debug {
-					log.Printf("[rdap] Referral %s → %v", link.Href, err)
-				}
+				slog.Debug("rdap: referral request failed", "url", link.Href, "err", err)
 				return nil
 			}
 			return ref
@@ -466,9 +445,7 @@ func (c *Client) parseResponse(r *rdapResponse, info *model.DomainInfo) *model.D
 	// Raw JSON for display
 	pretty, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
-		if c.Debug {
-			log.Printf("[rdap] MarshalIndent: %v", err)
-		}
+		slog.Debug("rdap: MarshalIndent error", "err", err)
 		pretty = []byte(`{"error":"internal json error"}`)
 	}
 	info.RawJSON = string(pretty)
@@ -554,7 +531,7 @@ func (c *Client) assignEntities(entities []rdapEntity, info *model.DomainInfo) {
 func (c *Client) parseIPResponse(r *rdapResponse, info *model.DomainInfo) *model.DomainInfo {
 	pretty, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
-		log.Printf("[rdap] parseIPResponse: marshal error: %v", err)
+		slog.Error("rdap: parseIPResponse marshal error", "err", err)
 	}
 	info.RawJSON = string(pretty)
 	info.Status = r.Status
@@ -597,7 +574,7 @@ func (c *Client) parseIPResponse(r *rdapResponse, info *model.DomainInfo) *model
 func (c *Client) parseASNResponse(r *rdapResponse, info *model.DomainInfo) *model.DomainInfo {
 	pretty, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
-		log.Printf("[rdap] parseASNResponse: marshal error: %v", err)
+		slog.Error("rdap: parseASNResponse marshal error", "err", err)
 	}
 	info.RawJSON = string(pretty)
 	info.Status = r.Status

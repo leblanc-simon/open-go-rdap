@@ -4,10 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"html/template"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,9 +15,10 @@ import (
 
 	"golang.org/x/net/idna"
 
+	"leblanc.io/open-go-base/i18n"
+
 	"rdap-lookup/internal/bootstrap"
 	domainutil "rdap-lookup/internal/domain"
-	"rdap-lookup/internal/i18n"
 	"rdap-lookup/internal/model"
 	"rdap-lookup/internal/query"
 	"rdap-lookup/internal/rdap"
@@ -31,11 +31,11 @@ import (
 type App struct {
 	Reg        *bootstrap.Registry
 	RdapCl     *rdap.Client
+	I18n       *i18n.Bundle
 	indexTmpl  *template.Template
 	resultTmpl *template.Template
 	aboutTmpl  *template.Template
 	TemplateFS fs.FS
-	Debug      bool
 }
 
 // ─── Input sanitization ──────────────────────────────────────────────────────
@@ -102,7 +102,7 @@ func sanitize(raw string) string {
 // lookupTimeout is the maximum duration for a single lookup operation.
 const lookupTimeout = 30 * time.Second
 
-func (a *App) lookup(parentCtx context.Context, raw string, lang i18n.Lang) *model.DomainInfo {
+func (a *App) lookup(parentCtx context.Context, raw string, loc *i18n.Localizer) *model.DomainInfo {
 	ctx, cancel := context.WithTimeout(parentCtx, lookupTimeout)
 	defer cancel()
 
@@ -110,7 +110,7 @@ func (a *App) lookup(parentCtx context.Context, raw string, lang i18n.Lang) *mod
 	if input == "" {
 		return &model.DomainInfo{
 			Domain: raw,
-			Error:  i18n.T(lang, "error.empty_query"),
+			Error:  loc.T("error.empty_query"),
 		}
 	}
 
@@ -120,9 +120,9 @@ func (a *App) lookup(parentCtx context.Context, raw string, lang i18n.Lang) *mod
 	case query.TypeIPv4, query.TypeIPv6:
 		return a.lookupIP(ctx, input)
 	case query.TypeASN:
-		return a.lookupASN(ctx, input, lang)
+		return a.lookupASN(ctx, input, loc)
 	default:
-		return a.lookupDomain(ctx, input, raw, lang)
+		return a.lookupDomain(ctx, input, raw, loc)
 	}
 }
 
@@ -138,7 +138,7 @@ func (a *App) lookupIP(ctx context.Context, ip string) *model.DomainInfo {
 	return info
 }
 
-func (a *App) lookupASN(ctx context.Context, input string, lang i18n.Lang) *model.DomainInfo {
+func (a *App) lookupASN(ctx context.Context, input string, loc *i18n.Localizer) *model.DomainInfo {
 	// Extract AS number
 	asnStr := strings.TrimPrefix(strings.ToUpper(input), "AS")
 	asnNum, err := strconv.ParseUint(asnStr, 10, 32)
@@ -146,7 +146,7 @@ func (a *App) lookupASN(ctx context.Context, input string, lang i18n.Lang) *mode
 		return &model.DomainInfo{
 			Domain:    input,
 			QueryType: model.QueryASN,
-			Error:     fmt.Sprintf(i18n.T(lang, "error.invalid_asn"), input),
+			Error:     loc.T("error.invalid_asn", map[string]any{"Input": input}),
 		}
 	}
 
@@ -161,11 +161,11 @@ func (a *App) lookupASN(ctx context.Context, input string, lang i18n.Lang) *mode
 	return info
 }
 
-func (a *App) lookupDomain(ctx context.Context, domain, raw string, lang i18n.Lang) *model.DomainInfo {
+func (a *App) lookupDomain(ctx context.Context, domain, raw string, loc *i18n.Localizer) *model.DomainInfo {
 	if !strings.Contains(domain, ".") {
 		return &model.DomainInfo{
 			Domain: raw,
-			Error:  i18n.T(lang, "error.invalid_domain"),
+			Error:  loc.T("error.invalid_domain"),
 		}
 	}
 
@@ -178,18 +178,16 @@ func (a *App) lookupDomain(ctx context.Context, domain, raw string, lang i18n.La
 	// 2. TLD missing from bootstrap → WHOIS fallback
 	var noRDAP *model.NoRDAPError
 	if errors.As(err, &noRDAP) {
-		if a.Debug {
-			log.Printf("[lookup] %s: RDAP unavailable → WHOIS fallback", domain)
-		}
+		slog.Debug("lookup: RDAP unavailable, WHOIS fallback", "domain", domain)
 		wInfo, wErr := whois.Lookup(ctx, domain)
 		if wErr != nil {
 			return &model.DomainInfo{
 				Domain: domain,
 				Source: model.SourceNone,
-				Error: fmt.Sprintf(
-					i18n.T(lang, "error.rdap_whois_failed"),
-					domainutil.ExtractTLD(domain), wErr,
-				),
+				Error: loc.T("error.rdap_whois_failed", map[string]any{
+					"TLD": domainutil.ExtractTLD(domain),
+					"Err": wErr,
+				}),
 			}
 		}
 		return wInfo
@@ -201,9 +199,11 @@ func (a *App) lookupDomain(ctx context.Context, domain, raw string, lang i18n.La
 
 // ─── Template helpers ─────────────────────────────────────────────────────────
 
-func (a *App) buildFuncMap(lang i18n.Lang) template.FuncMap {
+func (a *App) buildFuncMap(loc *i18n.Localizer) template.FuncMap {
 	return template.FuncMap{
-		"T": i18n.For(lang),
+		// T accepts an optional template-data argument (map[string]any); the
+		// templates only ever call it with a bare message ID.
+		"T": loc.T,
 		// rawHTML is reserved for pre-validated i18n strings that embed
 		// controlled markup (e.g. "<code>…</code>"). Never pass user input
 		// or dynamic data through this helper — it bypasses html/template
@@ -211,7 +211,11 @@ func (a *App) buildFuncMap(lang i18n.Lang) template.FuncMap {
 		"rawHTML": func(s string) template.HTML {
 			return template.HTML(s)
 		},
-		"lang": func() string { return string(lang) },
+		// Emit only the base language subtag ("fr", "zh"). loc.Lang() is the
+		// matcher's tag, which for a region-qualified Accept-Language (e.g.
+		// "fr-FR", what real browsers send) carries a Unicode "u-rg" extension
+		// (fr-u-rg-frzzzz). Base() strips it back to a clean <html lang> value.
+		"lang": func() string { base, _ := loc.Lang().Base(); return base.String() },
 		"splitDomain": func(d string) []string {
 			i := strings.Index(d, ".")
 			if i == -1 {
@@ -241,13 +245,13 @@ func (a *App) buildFuncMap(lang i18n.Lang) template.FuncMap {
 		"isDomain": func(qt model.QueryType) bool { return qt == "" || qt == model.QueryDomain },
 		"statusDesc": func(s string) string {
 			if key := status.Describe(s); key != "" {
-				return i18n.T(lang, key)
+				return loc.T(key)
 			}
 			return ""
 		},
 		"statusTitle": func(s string) string {
 			if key := status.Describe(s); key != "" {
-				return s + " — " + i18n.T(lang, key)
+				return s + " — " + loc.T(key)
 			}
 			return s
 		},
@@ -257,20 +261,21 @@ func (a *App) buildFuncMap(lang i18n.Lang) template.FuncMap {
 		"bootstrapAge": func() string {
 			t := a.Reg.LoadedAt()
 			if t.IsZero() {
-				return i18n.T(lang, "bootstrap.not_loaded")
+				return loc.T("bootstrap.not_loaded")
 			}
 			d := time.Since(t).Round(time.Minute)
 			if d < time.Minute {
-				return i18n.T(lang, "bootstrap.just_now")
+				return loc.T("bootstrap.just_now")
 			}
-			return fmt.Sprintf(i18n.T(lang, "bootstrap.ago"), d)
+			return loc.T("bootstrap.ago", map[string]any{"Duration": d.String()})
 		},
 	}
 }
 
 func (a *App) InitTemplates() {
-	// Parse with a dummy funcmap (En) — real funcmap is set per-request
-	fm := a.buildFuncMap(i18n.En)
+	// Parse with a dummy funcmap (default language) — the real, request-scoped
+	// funcmap is rebound per request in renderLocalized.
+	fm := a.buildFuncMap(a.I18n.Localizer("", ""))
 	a.indexTmpl = template.Must(
 		template.New("index.html").Funcs(fm).ParseFS(a.TemplateFS, "index.html"),
 	)
@@ -284,12 +289,12 @@ func (a *App) InitTemplates() {
 
 // renderLocalized clones a parsed template, overrides the FuncMap with the
 // language-specific one, and renders the result.
-func (a *App) renderLocalized(w http.ResponseWriter, tmpl *template.Template, statusCode int, lang i18n.Lang, data any) error {
+func (a *App) renderLocalized(w http.ResponseWriter, tmpl *template.Template, statusCode int, loc *i18n.Localizer, data any) error {
 	clone, err := tmpl.Clone()
 	if err != nil {
 		return err
 	}
-	clone.Funcs(a.buildFuncMap(lang))
+	clone.Funcs(a.buildFuncMap(loc))
 	var buf bytes.Buffer
 	if err := clone.Execute(&buf, data); err != nil {
 		return err
@@ -305,8 +310,9 @@ func (a *App) renderLocalized(w http.ResponseWriter, tmpl *template.Template, st
 	return nil
 }
 
-// detectLang extracts the preferred language from the request.
-func detectLang(r *http.Request) i18n.Lang {
-	return i18n.Detect(r.Header.Get("Accept-Language"))
+// localizer builds a request-scoped Localizer: the ?lang= query parameter wins,
+// otherwise the Accept-Language header is negotiated, with the bundle's default
+// language as the final fallback.
+func (a *App) localizer(r *http.Request) *i18n.Localizer {
+	return a.I18n.FromRequest(r)
 }
-
