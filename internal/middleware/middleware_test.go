@@ -3,11 +3,23 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
-	"rdap-lookup/internal/i18n"
+	"leblanc.io/open-go-base/i18n"
 )
+
+// testBundle loads the on-disk locale files (shared with the running binary,
+// which embeds the same directory) so rate-limit responses can be localized.
+func testBundle(t *testing.T) *i18n.Bundle {
+	t.Helper()
+	b, err := i18n.NewFS(os.DirFS("../../locales"), ".", "en")
+	if err != nil {
+		t.Fatalf("load locales: %v", err)
+	}
+	return b
+}
 
 func TestSecurityHeaders(t *testing.T) {
 	h := SecurityHeaders()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +80,7 @@ func TestCORS_DisabledWhenEmpty(t *testing.T) {
 }
 
 func TestRateLimiter_TooManyRequestsJSON(t *testing.T) {
-	mw, err := NewRateLimiter(1, nil)
+	mw, err := NewRateLimiter(1, nil, testBundle(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +111,7 @@ func TestRateLimiter_TooManyRequestsJSON(t *testing.T) {
 }
 
 func TestRateLimiter_StaticBypass(t *testing.T) {
-	mw, err := NewRateLimiter(1, nil)
+	mw, err := NewRateLimiter(1, nil, testBundle(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +132,7 @@ func TestRateLimiter_StaticBypass(t *testing.T) {
 }
 
 func TestRateLimiter_InvalidTrustedProxy(t *testing.T) {
-	if _, err := NewRateLimiter(10, []string{"not-an-ip"}); err == nil {
+	if _, err := NewRateLimiter(10, []string{"not-an-ip"}, testBundle(t)); err == nil {
 		t.Error("attendu une erreur pour un proxy de confiance invalide")
 	}
 }
@@ -128,7 +140,7 @@ func TestRateLimiter_InvalidTrustedProxy(t *testing.T) {
 // Sans proxy de confiance, la clé de limitation est RemoteAddr : faire varier
 // X-Forwarded-For ne doit PAS octroyer un nouveau quota (défense anti-usurpation).
 func TestRateLimiter_IgnoresXFFWithoutTrustedProxy(t *testing.T) {
-	mw, err := NewRateLimiter(1, nil)
+	mw, err := NewRateLimiter(1, nil, testBundle(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +172,7 @@ func TestRateLimiter_IgnoresXFFWithoutTrustedProxy(t *testing.T) {
 // Derrière un proxy de confiance, la clé provient de X-Forwarded-For : deux IP
 // clientes distinctes derrière le même proxy obtiennent chacune leur quota.
 func TestRateLimiter_HonorsXFFWithTrustedProxy(t *testing.T) {
-	mw, err := NewRateLimiter(1, []string{"9.9.9.9"})
+	mw, err := NewRateLimiter(1, []string{"9.9.9.9"}, testBundle(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +195,7 @@ func TestRateLimiter_HonorsXFFWithTrustedProxy(t *testing.T) {
 // Le corps du 429 doit contenir le message traduit négocié via Accept-Language,
 // pas seulement l'enveloppe JSON.
 func TestRateLimiter_LocalizedMessage(t *testing.T) {
-	mw, err := NewRateLimiter(1, nil)
+	mw, err := NewRateLimiter(1, nil, testBundle(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +217,7 @@ func TestRateLimiter_LocalizedMessage(t *testing.T) {
 	if rr.Code != http.StatusTooManyRequests {
 		t.Fatalf("status = %d, want 429", rr.Code)
 	}
-	want := i18n.T(i18n.Fr, "error.rate_limit")
+	want := testBundle(t).Localizer("fr", "").T("error.rate_limit")
 	if want == "" || want == "error.rate_limit" {
 		t.Fatalf("traduction FR de error.rate_limit absente : %q", want)
 	}

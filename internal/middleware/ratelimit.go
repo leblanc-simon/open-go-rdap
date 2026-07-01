@@ -5,9 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"leblanc.io/open-go-base/i18n"
 	"leblanc.io/open-go-base/ratelimit"
-
-	"rdap-lookup/internal/i18n"
 )
 
 // NewRateLimiter builds a per-client rate-limiting middleware backed by the
@@ -19,14 +18,14 @@ import (
 //   - requests to /static/ bypass the quota, so assets shared across a page do
 //     not exhaust the budget;
 //   - exceeding the limit returns a localized JSON 429 (negotiated from the
-//     Accept-Language header).
-func NewRateLimiter(ratePerMinute int, trustedProxies []string) (Middleware, error) {
+//     ?lang= query parameter then the Accept-Language header, via bundle).
+func NewRateLimiter(ratePerMinute int, trustedProxies []string, bundle *i18n.Bundle) (Middleware, error) {
 	limiter, err := ratelimit.New(ratePerMinute, trustedProxies,
 		ratelimit.WithLimitHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			lang := i18n.Detect(r.Header.Get("Accept-Language"))
+			loc := bundle.FromRequest(r)
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			w.WriteHeader(http.StatusTooManyRequests)
-			fmt.Fprintf(w, `{"error":%q}`, i18n.T(lang, "error.rate_limit"))
+			fmt.Fprintf(w, `{"error":%q}`, loc.T("error.rate_limit"))
 		})),
 	)
 	if err != nil {

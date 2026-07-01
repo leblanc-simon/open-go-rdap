@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"leblanc.io/open-go-base/appconf"
+	"leblanc.io/open-go-base/i18n"
 	"leblanc.io/open-go-base/logx"
 
 	"rdap-lookup/internal/bootstrap"
@@ -39,6 +40,9 @@ var staticFiles embed.FS
 //go:embed templates
 var templateFiles embed.FS
 
+//go:embed locales
+var localeFiles embed.FS
+
 // ─── Entry point ──────────────────────────────────────────────────────────────
 
 func main() {
@@ -59,15 +63,24 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Traductions embarquées (go:embed) : le binaire est autonome, aucun dossier
+	// locales/ à déployer à côté. La langue par défaut sert de repli.
+	bundle, err := i18n.NewFS(localeFiles, "locales", "en")
+	if err != nil {
+		slog.Error("i18n bundle", "err", err)
+		os.Exit(1)
+	}
+
 	a := &handler.App{
 		Reg:        reg,
 		RdapCl:     rdapCl,
+		I18n:       bundle,
 		TemplateFS: tmplFS,
 	}
 
 	a.InitTemplates()
 
-	rateLimit, err := middleware.NewRateLimiter(cfg.Server.RateLimit, cfg.Server.TrustedProxies)
+	rateLimit, err := middleware.NewRateLimiter(cfg.Server.RateLimit, cfg.Server.TrustedProxies, bundle)
 	if err != nil {
 		slog.Error("rate limiter", "err", err)
 		os.Exit(1)

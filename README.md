@@ -137,6 +137,21 @@ OGR_LOG_LEVEL=debug OGR_LOG_FORMAT=json ./rdap-lookup
 | `GET /api/lookup?domain=example.com` | JSON result |
 | `GET /api/status` | IANA bootstrap status |
 
+## Localization
+
+The UI and error messages are available in **7 languages** (English, French, German,
+Italian, Spanish, Chinese, Russian), powered by the shared `open-go-base/i18n` library.
+Translations live in `locales/*.yaml` and are embedded into the binary (no files to
+deploy alongside it).
+
+The language is negotiated per request: the optional `?lang=` query parameter wins,
+otherwise the `Accept-Language` header is matched, falling back to English.
+
+```bash
+# Force French regardless of the browser's Accept-Language
+curl 'http://localhost:8080/?lang=fr'
+```
+
 ## Structure
 
 ```
@@ -144,7 +159,9 @@ OGR_LOG_LEVEL=debug OGR_LOG_FORMAT=json ./rdap-lookup
 ├── main.go                        # HTTP server, routing, embedded assets
 ├── templates/
 │   ├── index.html                 # Search page
+│   ├── about.html                 # About page
 │   └── result.html                # Results page (RDAP + WHOIS)
+├── locales/                       # Embedded UI translations (open-go-base/i18n, one YAML per language)
 ├── static/                        # Static assets (CSS, JS, fonts)
 └── internal/
     ├── config/config.go           # Configuration struct (open-go-base/appconf fragments)
