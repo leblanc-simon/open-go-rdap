@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
@@ -34,7 +34,6 @@ type Registry struct {
 	refreshing bool
 	client     *http.Client
 	once       sync.Once
-	Debug      bool
 }
 
 // New creates a new Registry and triggers a non-blocking initial load.
@@ -51,9 +50,7 @@ func New() *Registry {
 func (r *Registry) ensureLoaded() {
 	r.once.Do(func() {
 		if err := r.load(); err != nil {
-			if r.Debug {
-				log.Printf("[bootstrap] Initial load failed: %v", err)
-			}
+			slog.Debug("bootstrap: initial load failed", "err", err)
 		}
 	})
 }
@@ -247,9 +244,7 @@ func (r *Registry) refreshAsync() {
 	}()
 
 	if err := r.load(); err != nil {
-		if r.Debug {
-			log.Printf("[bootstrap] Refresh failed: %v", err)
-		}
+		slog.Debug("bootstrap: refresh failed", "err", err)
 	}
 }
 
@@ -297,9 +292,7 @@ func (r *Registry) load() error {
 	for _, src := range sources {
 		data, err := r.fetchFirst(src.urls)
 		if err != nil {
-			if r.Debug {
-				log.Printf("[bootstrap] %s: %v", src.name, err)
-			}
+			slog.Debug("bootstrap: source fetch failed", "source", src.name, "err", err)
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -308,10 +301,8 @@ func (r *Registry) load() error {
 		r.mu.Lock()
 		*src.target = *data
 		r.mu.Unlock()
-		if r.Debug {
-			log.Printf("[bootstrap] %s loaded — %d services, published %s",
-				src.name, len(data.Services), data.Publication)
-		}
+		slog.Debug("bootstrap: source loaded",
+			"source", src.name, "services", len(data.Services), "published", data.Publication)
 	}
 
 	// DNS bootstrap is required, others are optional
@@ -331,9 +322,7 @@ func (r *Registry) load() error {
 	hasCache := !r.loadedAt.IsZero()
 	r.mu.RUnlock()
 	if hasCache {
-		if r.Debug {
-			log.Printf("[bootstrap] Using stale cache (error: %v)", firstErr)
-		}
+		slog.Debug("bootstrap: using stale cache", "err", firstErr)
 		return nil
 	}
 

@@ -1,1 +1,9 @@
 /build
+
+# Local environment / secrets
+.env
+.env.*
+
+# Editor / tooling
+.idea/
+.junie/

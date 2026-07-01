@@ -2,7 +2,7 @@ package handler
 
 import (
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -22,7 +22,7 @@ func (a *App) ApiHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusBadRequest)
 		if err := json.NewEncoder(w).Encode(map[string]string{"error": i18n.T(lang, "error.missing_query")}); err != nil {
-			log.Printf("[api] encode error: %v", err)
+			slog.Error("api: encode error", "err", err)
 		}
 		return
 	}
@@ -35,6 +35,6 @@ func (a *App) ApiHandler(w http.ResponseWriter, r *http.Request) {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(info.ToAPIResponse()); err != nil {
-		log.Printf("[api] encode error: %v", err)
+		slog.Error("api: encode error", "err", err)
 	}
 }

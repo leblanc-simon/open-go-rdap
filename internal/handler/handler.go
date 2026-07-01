@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -35,7 +35,6 @@ type App struct {
 	resultTmpl *template.Template
 	aboutTmpl  *template.Template
 	TemplateFS fs.FS
-	Debug      bool
 }
 
 // ─── Input sanitization ──────────────────────────────────────────────────────
@@ -178,9 +177,7 @@ func (a *App) lookupDomain(ctx context.Context, domain, raw string, lang i18n.La
 	// 2. TLD missing from bootstrap → WHOIS fallback
 	var noRDAP *model.NoRDAPError
 	if errors.As(err, &noRDAP) {
-		if a.Debug {
-			log.Printf("[lookup] %s: RDAP unavailable → WHOIS fallback", domain)
-		}
+		slog.Debug("lookup: RDAP unavailable, WHOIS fallback", "domain", domain)
 		wInfo, wErr := whois.Lookup(ctx, domain)
 		if wErr != nil {
 			return &model.DomainInfo{
@@ -309,4 +306,3 @@ func (a *App) renderLocalized(w http.ResponseWriter, tmpl *template.Template, st
 func detectLang(r *http.Request) i18n.Lang {
 	return i18n.Detect(r.Header.Get("Accept-Language"))
 }
-

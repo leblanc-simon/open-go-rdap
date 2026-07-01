@@ -4,10 +4,9 @@ import (
 	"context"
 	"embed"
 	"errors"
-	"flag"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,7 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ilyakaznacheev/cleanenv"
+	"leblanc.io/open-go-base/appconf"
+	"leblanc.io/open-go-base/logx"
 
 	"rdap-lookup/internal/bootstrap"
 	"rdap-lookup/internal/config"
@@ -39,76 +39,39 @@ var staticFiles embed.FS
 //go:embed templates
 var templateFiles embed.FS
 
-// ─── CLI args ─────────────────────────────────────────────────────────────────
-
-type Args struct {
-	ConfigPath string
-}
-
-func ProcessArgs(cfg any) Args {
-	var a Args
-
-	f := flag.NewFlagSet("open-go-rdap", flag.ContinueOnError)
-	f.StringVar(&a.ConfigPath, "c", "config.yaml", "Path to configuration file")
-
-	fu := f.Usage
-	f.Usage = func() {
-		fu()
-		envHelp, _ := cleanenv.GetDescription(cfg, nil)
-		fmt.Fprintln(f.Output())
-		fmt.Fprintln(f.Output(), envHelp)
-	}
-
-	f.Parse(os.Args[1:])
-
-	return a
-}
-
 // ─── Entry point ──────────────────────────────────────────────────────────────
 
 func main() {
 	var cfg config.Config
-	args := ProcessArgs(&cfg)
+	appconf.MustLoad(&cfg, appconf.Options{Name: appName, Version: version})
 
-	// Read configuration from file and/or environment variables
-	if _, err := os.Stat(args.ConfigPath); errors.Is(err, os.ErrNotExist) {
-		if err := cleanenv.ReadEnv(&cfg); err != nil {
-			fmt.Println(err)
-			os.Exit(2)
-		}
-	} else {
-		if err := cleanenv.ReadConfig(args.ConfigPath, &cfg); err != nil {
-			fmt.Println(err)
-			os.Exit(2)
-		}
-	}
-
-	// Main context for application lifecycle
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	debug := cfg.IsDebug()
+	// Logger structuré partagé : devient le logger par défaut, dont héritent les
+	// composants (rdap, bootstrap, handlers) via slog. Le niveau pilote l'ancien
+	// comportement "debug".
+	slog.SetDefault(logx.New(cfg.Log))
 
 	reg := bootstrap.New()
-	reg.Debug = debug
 	rdapCl := rdap.NewClient(reg)
-	rdapCl.Debug = debug
 
 	tmplFS, err := fs.Sub(templateFiles, "templates")
 	if err != nil {
-		log.Fatalf("templates embed: %v", err)
+		slog.Error("templates embed", "err", err)
+		os.Exit(1)
 	}
 
 	a := &handler.App{
 		Reg:        reg,
 		RdapCl:     rdapCl,
 		TemplateFS: tmplFS,
-		Debug:      debug,
 	}
 
 	a.InitTemplates()
 
-	limiter := middleware.NewRateLimiter(ctx, cfg.Server.RateLimit)
+	rateLimit, err := middleware.NewRateLimiter(cfg.Server.RateLimit, cfg.Server.TrustedProxies)
+	if err != nil {
+		slog.Error("rate limiter", "err", err)
+		os.Exit(1)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.IndexHandler)
@@ -119,7 +82,8 @@ func main() {
 
 	staticSub, err := fs.Sub(staticFiles, "static")
 	if err != nil {
-		log.Fatalf("static embed: %v", err)
+		slog.Error("static embed", "err", err)
+		os.Exit(1)
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticSub))))
 
@@ -127,13 +91,13 @@ func main() {
 	port := strconv.Itoa(cfg.Server.Port)
 	addr := host + ":" + port
 
-	middleware.SetTrustedProxies(cfg.Server.TrustedProxies)
-
 	srv := &http.Server{
 		Addr: addr,
-		Handler: middleware.Cors(cfg.Cors.Origin)(
-			middleware.RateLimit(limiter)(
-				middleware.Link()(mux),
+		Handler: middleware.SecurityHeaders()(
+			middleware.CORS(cfg.Cors.Origin)(
+				rateLimit(
+					middleware.Link()(mux),
+				),
 			),
 		),
 		ReadTimeout:  10 * time.Second,
@@ -146,40 +110,42 @@ func main() {
 	signal.Notify(done, os.Interrupt, syscall.SIGTERM)
 
 	go func() {
-		log.Printf("%s (%s)", appName, version)
+		// Bandeau de démarrage : sortie console toujours visible, indépendante du
+		// niveau de log (ce n'est pas un évènement de log applicatif).
+		fmt.Fprintf(os.Stderr, "%s (%s)\n", appName, version)
 		if host == "" {
-			log.Printf("🌐  RDAP+WHOIS Lookup → http://localhost:%s", port)
+			fmt.Fprintf(os.Stderr, "🌐  RDAP+WHOIS Lookup → http://localhost:%s\n", port)
 		} else {
-			log.Printf("🌐  RDAP+WHOIS Lookup → http://%s", addr)
+			fmt.Fprintf(os.Stderr, "🌐  RDAP+WHOIS Lookup → http://%s\n", addr)
 		}
-		log.Printf("    GET /                                    web interface")
-		log.Printf("    GET /about                                about page")
-		log.Printf("    GET /lookup?query=example.com             HTML result")
-		log.Printf("    GET /lookup?query=8.8.8.8                 HTML result (IP)")
-		log.Printf("    GET /lookup?query=AS15169                 HTML result (ASN)")
-		log.Printf("    GET /api/lookup?query=...                 JSON result")
-		log.Printf("    GET /api/status                           IANA bootstrap status")
-		log.Printf("    Log level: %s", cfg.LogLevel)
-		log.Printf("    Rate limit: %d req/min per IP", cfg.Server.RateLimit)
+		fmt.Fprintln(os.Stderr, "    GET /                                    web interface")
+		fmt.Fprintln(os.Stderr, "    GET /about                                about page")
+		fmt.Fprintln(os.Stderr, "    GET /lookup?query=example.com             HTML result")
+		fmt.Fprintln(os.Stderr, "    GET /lookup?query=8.8.8.8                 HTML result (IP)")
+		fmt.Fprintln(os.Stderr, "    GET /lookup?query=AS15169                 HTML result (ASN)")
+		fmt.Fprintln(os.Stderr, "    GET /api/lookup?query=...                 JSON result")
+		fmt.Fprintln(os.Stderr, "    GET /api/status                           IANA bootstrap status")
+		fmt.Fprintf(os.Stderr, "    Log level: %s\n", cfg.Log.Level)
+		fmt.Fprintf(os.Stderr, "    Rate limit: %d req/min per IP\n", cfg.Server.RateLimit)
 		if cfg.Cors.Origin != "" {
-			log.Printf("    CORS: %s", cfg.Cors.Origin)
+			fmt.Fprintf(os.Stderr, "    CORS: %s\n", cfg.Cors.Origin)
 		} else {
-			log.Printf("    CORS: disabled")
+			fmt.Fprintln(os.Stderr, "    CORS: disabled")
 		}
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("server: %v", err)
+			slog.Error("server failed", "err", err)
+			os.Exit(1)
 		}
 	}()
 
 	<-done
-	log.Println("Shutting down...")
-
-	cancel() // Stop context-bound goroutines (rate limiter, etc.)
+	fmt.Fprintln(os.Stderr, "Shutting down...")
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer shutdownCancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Fatalf("shutdown: %v", err)
+		slog.Error("shutdown failed", "err", err)
+		os.Exit(1)
 	}
-	log.Println("Server stopped gracefully")
+	fmt.Fprintln(os.Stderr, "Server stopped gracefully")
 }

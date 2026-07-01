@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 
 	"rdap-lookup/internal/i18n"
@@ -10,7 +10,7 @@ import (
 func (a *App) AboutHandler(w http.ResponseWriter, r *http.Request) {
 	lang := detectLang(r)
 	if err := a.renderLocalized(w, a.aboutTmpl, http.StatusOK, lang, nil); err != nil {
-		log.Printf("[tmpl] about: %v", err)
+		slog.Error("tmpl: about render error", "err", err)
 		http.Error(w, i18n.T(lang, "error.internal"), http.StatusInternalServerError)
 		return
 	}

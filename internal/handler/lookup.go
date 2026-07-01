@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -28,7 +28,7 @@ func (a *App) LookupHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := a.renderLocalized(w, a.resultTmpl, statusCode, lang, info); err != nil {
-		log.Printf("[tmpl] result: %v", err)
+		slog.Error("tmpl: result render error", "err", err)
 		http.Error(w, i18n.T(lang, "error.internal"), http.StatusInternalServerError)
 		return
 	}

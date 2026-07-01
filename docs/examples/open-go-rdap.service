@@ -21,8 +21,12 @@ ReadOnlyPaths=/opt/open-go-rdap
 # Variables d'environnement (alternative au fichier config.yaml)
 # Environment=OGR_HOST=127.0.0.1
 # Environment=OGR_PORT=8080
-# Environment=OGR_RATE_LIMIT=12
-# Environment=OGR_LOG_LEVEL=info
+# Environment=OGR_RATE_LIMIT=100
+# Derrière ce reverse-proxy, déclarer le proxy comme fiable pour que la
+# limitation soit appliquée par IP client réelle (et non par l'IP du proxy) :
+# Environment=OGR_TRUSTED_PROXIES=127.0.0.1/32
+# Environment=OGR_LOG_LEVEL=error
+# Environment=OGR_LOG_FORMAT=text
 # Environment=OGR_CORS_ORIGIN=
 
 [Install]
