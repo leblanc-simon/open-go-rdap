@@ -1,0 +1,45 @@
+# Exemple de configuration OpenGoRDAP
+#
+# Copiez ce fichier en `config.yaml` à côté du binaire (ou passez son chemin via
+# `-c /path/to/config.yaml`). Toutes les clés sont optionnelles : les valeurs
+# par défaut ci-dessous sont celles appliquées si le fichier est absent.
+#
+# Chaque clé possède une variable d'environnement équivalente (préfixe `OGR_`),
+# qui a priorité sur le fichier YAML. Voir le README pour le tableau complet.
+
+server:
+  # IP d'écoute. Par défaut `127.0.0.1` : le service est prévu pour tourner
+  # derrière un reverse proxy. Mettre `0.0.0.0` pour écouter sur toutes les
+  # interfaces.                                     (env: OGR_HOST)
+  host: "127.0.0.1"
+
+  # Port d'écoute.                                  (env: OGR_PORT)
+  port: 8080
+
+  # Nombre de requêtes autorisées par minute et par IP cliente.
+  #                                                 (env: OGR_RATE_LIMIT)
+  rate_limit: 100
+
+  # CIDR des proxys de confiance. Obligatoire derrière un reverse proxy : sans
+  # cette liste, `X-Forwarded-For` / `X-Real-IP` sont ignorés et tous les
+  # clients partagent le même seau de rate-limit (celui du proxy).
+  #                                                 (env: OGR_TRUSTED_PROXIES)
+  # trusted_proxies: ["127.0.0.1/32"]
+
+cors:
+  # Origine CORS autorisée. Vide = CORS désactivé.  (env: OGR_CORS_ORIGIN)
+  origin: ""
+
+logging:
+  # Niveau de log : debug | info | warn | error. À `debug`, le traçage par
+  # requête est activé (sélection du serveur RDAP, referrals, bootstrap).
+  #                                                 (env: OGR_LOG_LEVEL)
+  level: "error"
+
+  # Format de sortie : text (lisible) ou json (pour un log shipper).
+  #                                                 (env: OGR_LOG_FORMAT)
+  format: "text"
+
+  # Inclure le `file:line` de la source dans les logs.
+  #                                                 (env: OGR_LOG_SOURCE)
+  source: false
