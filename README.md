@@ -3,16 +3,18 @@
 <img src="./static/img/logo.png" width="256" height="256" align="center"  alt="OpenGoRDAP's logo"/>
 
 A Go web application that queries the **RDAP** protocol (RFC 7483/7484) to
-retrieve domain name registration information, with **automatic WHOIS fallback**
-(RFC 3912) when the TLD is not covered.
+retrieve registration information for **domain names, IP addresses and AS
+numbers**, with **automatic WHOIS fallback** (RFC 3912) when a domain's TLD is
+not covered.
 
 ## How it works
 
 ```
-1. Load IANA bootstrap (dns.json, RFC 7484)
-   → find the exact RDAP server for each TLD
+0. Detect the query type (domain / IPv4 / IPv6 / ASN)
+1. Load IANA bootstrap (dns.json / ipv4 / ipv6 / asn, RFC 7484)
+   → find the exact RDAP server for the TLD, IP block or AS number
 2. Direct RDAP query + registrar referral link follow
-3. If TLD is missing from bootstrap → WHOIS fallback (TCP port 43)
+3. Domains only: if the TLD is missing from bootstrap → WHOIS fallback (TCP port 43)
    → WHOIS referral follow ("WHOIS Server:" field)
 ```
 
@@ -32,7 +34,8 @@ Configuration is done via a YAML file and/or environment variables, using the
 shared `open-go-base/appconf` package (built on
 [cleanenv](https://github.com/ilyakaznacheev/cleanenv)).  
 By default, the `config.yaml` file is read if it exists; otherwise only
-environment variables are used.
+environment variables are used. A fully commented starter file lives at
+[`docs/examples/config.yaml`](docs/examples/config.yaml).
 
 ```bash
 # Specify an alternative configuration file
@@ -133,9 +136,15 @@ OGR_LOG_LEVEL=debug OGR_LOG_FORMAT=json ./rdap-lookup
 | URL | Description |
 |-----|-------------|
 | `GET /` | Web interface |
-| `GET /lookup?domain=example.com` | HTML result |
-| `GET /api/lookup?domain=example.com` | JSON result |
+| `GET /about` | About page |
+| `GET /lookup?query=example.com` | HTML result |
+| `GET /api/lookup?query=example.com` | JSON result |
 | `GET /api/status` | IANA bootstrap status |
+
+The `query` parameter accepts a **domain name**, an **IPv4/IPv6 address** or an
+**AS number** (e.g. `8.8.8.8`, `AS15169`); the query type is auto-detected. The
+legacy `domain` parameter is still accepted as an alias for backward
+compatibility.
 
 ## Localization
 
@@ -166,12 +175,15 @@ curl 'http://localhost:8080/?lang=fr'
 └── internal/
     ├── config/config.go           # Configuration struct (open-go-base/appconf fragments)
     ├── domain/domain.go           # Domain utilities (ExtractTLD)
+    ├── query/query.go             # Query type detection (domain / IPv4 / IPv6 / ASN)
     ├── model/model.go             # Shared types + API DTO
     ├── bootstrap/bootstrap.go     # IANA Bootstrap RFC 7484 (24h cache)
+    ├── middleware/                # HTTP middleware (rate limit, CORS, real IP, Link, security headers)
     ├── handler/
-    │   ├── handler.go             # App, rate limiter, middleware, lookup
+    │   ├── handler.go             # App, lookup dispatch, template helpers
     │   ├── api.go                 # JSON API handler
     │   ├── index.go               # Home page handler
+    │   ├── about.go               # About page handler
     │   ├── lookup.go              # HTML result handler
     │   └── status.go              # Bootstrap status handler
     ├── rdap/rdap.go               # RDAP client + vCard/jCard parsing
